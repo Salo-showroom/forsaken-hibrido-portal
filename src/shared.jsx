@@ -18,11 +18,15 @@ async function resolveApiBase(){
 export const apiUrl=path=>runtimeApiBase+"/api"+path;
 export async function api(path,data,method=data?"POST":"GET"){
  const base=await resolveApiBase();
- const response=await fetch(base+"/api"+path,{method,headers:data?{"Content-Type":"application/json"}:{},body:data?JSON.stringify(data):undefined,credentials:base?"include":"same-origin"});
+ const headers=data?{"Content-Type":"application/json"}:{};
+ if(base){const tok=localStorage.getItem("fw-session-token");if(tok)headers["Authorization"]="Bearer "+tok;}
+ const response=await fetch(base+"/api"+path,{method,headers,body:data?JSON.stringify(data):undefined,credentials:base?"include":"same-origin"});
  const ct=response.headers.get("content-type")||"";
  if(!ct.includes("application/json"))throw Error("STATIC_MODE");
  const result=await response.json();
  if(!response.ok)throw Error(result.error||"NETWORK");
+ if(result?.sessionToken)localStorage.setItem("fw-session-token",result.sessionToken);
+ if(path==="/auth/logout")localStorage.removeItem("fw-session-token");
  return result;
 }
 export function Emblem(){return <span className="emblem" aria-hidden="true"><Swords size={26} strokeWidth={1.2}/></span>}

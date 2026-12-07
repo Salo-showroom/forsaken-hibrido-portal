@@ -161,8 +161,14 @@ export async function createPortal(options = {}) {
       gameName: game?.game_name ?? null, pendingApproval: !!(game?.legacy && !game?.approved_id)
     };
   };
+  const getSessionToken = req => {
+    const cookieTok = req.headers.cookie?.match(/(?:^|;\s*)fw_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+    if (cookieTok) return cookieTok;
+    const auth = req.headers.authorization;
+    return typeof auth === "string" ? auth.match(/^Bearer\s+([a-f0-9]{64})$/i)?.[1] || null : null;
+  };
   const getUser = req => {
-    const session = req.headers.cookie?.match(/(?:^|;\s*)fw_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+    const session = getSessionToken(req);
     if (!session) return null;
     return db.prepare("SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.hash=? AND s.expires>?").get(hash(session), Date.now());
   };
@@ -235,7 +241,7 @@ export async function createPortal(options = {}) {
     if (isAllowedCors) {
       res.setHeader("Access-Control-Allow-Origin", reqOriginHeader);
       res.setHeader("Access-Control-Allow-Credentials", "true");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
       res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
       res.setHeader("Vary", "Origin");
       if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
@@ -333,7 +339,7 @@ export async function createPortal(options = {}) {
           db.prepare("DELETE FROM sessions WHERE expires<?").run(Date.now());
           db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash(sessVal), created.id, Date.now() + 604800000);
           sessionCookie(res, sessVal, 604800, req);
-          return json(res, 201, { ok: true, autoVerified: true, mailMode, user: publicUser(created) });
+          return json(res, 201, { ok: true, autoVerified: true, mailMode, user: publicUser(created), ...(isAllowedCors ? { sessionToken: sessVal } : {}) });
         }
         const id = db.prepare("INSERT INTO users(username,email,password,created_at,vote_ref) VALUES(?,?,?,?,?)")
           .run(username, email, passwordHash(input.password), Date.now(), generateVoteRef()).lastInsertRowid;
@@ -347,16 +353,17 @@ export async function createPortal(options = {}) {
         limit(req, "login");
         const input = await body(req);
         if (typeof input.password !== "string" || input.password.length > 128) fail("LOGIN_FAILED", 401);
-        const found = db.prepare("SELECT * FROM users WHERE email=? OR username=?").get(String(input.login || "").trim(), String(input.login || "").trim());
+        const loginRaw = String(input.login || "").trim();
+        const found = db.prepare("SELECT * FROM users WHERE LOWER(email)=LOWER(?) OR LOWER(username)=LOWER(?)").get(loginRaw, loginRaw);
         if (!found || !passwordMatches(input.password, found.password)) fail("LOGIN_FAILED", 401);
         if (!found.verified) fail("EMAIL_UNVERIFIED", 403);
         const value = token();
         db.prepare("DELETE FROM sessions WHERE expires<?").run(Date.now());
         db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash(value), found.id, Date.now() + 604800000);
-        sessionCookie(res, value, 604800, req); return json(res, 200, { user: publicUser(found) });
+        sessionCookie(res, value, 604800, req); return json(res, 200, { user: publicUser(found), ...(isAllowedCors ? { sessionToken: value } : {}) });
       }
       if (path === "/api/auth/logout" && method === "POST") {
-        const value = req.headers.cookie?.match(/fw_session=([a-f0-9]{64})/)?.[1];
+        const value = getSessionToken(req);
         if (value) db.prepare("DELETE FROM sessions WHERE hash=?").run(hash(value));
         sessionCookie(res, "", 0, req); return json(res, 200, { ok: true });
       }
