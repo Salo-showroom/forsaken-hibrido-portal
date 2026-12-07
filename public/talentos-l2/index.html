@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Talentos de Lineage II · Forsaken Híbrido</title>
+  <link rel="stylesheet" href="visor.css">
+  <script src="visor.js" type="module"></script>
+</head>
+<body>
+  <main id="talents">
+    <header class="hero">
+      <div class="hero-top"><p class="realm">Forsaken Híbrido</p><label><span id="lang-label">Idioma</span> <select id="language"><option value="es">Español</option><option value="en">English</option></select></label></div>
+      <h1 id="title">Árboles de talentos de Lineage II</h1>
+      <p id="notice">Vista previa de la especificación. Acceso al catálogo de diseño y a sus requisitos de progresión.</p>
+      <nav id="layout-links" class="layout-links" hidden aria-label="Versiones del diseño"></nav>
+    </header>
+    <p id="status" role="status">Cargando talentos…</p>
+    <div id="workspace" hidden>
+      <nav class="selectors" aria-label="Catálogo">
+        <label><span id="race-label">Raza</span><select id="race"></select></label>
+        <label><span id="profession-label">Profesión</span><select id="profession"></select></label>
+        <label><span id="tree-label">Rama</span><select id="tree"></select></label>
+      </nav>
+      <div class="layout">
+        <section class="board" aria-labelledby="branch-title">
+          <h2 id="branch-title"></h2>
+          <p id="branch-metrics" class="subtle"></p>
+          <p id="branch-blocker" class="blocked" hidden></p>
+          <div class="scroll">
+            <div id="grid-wrap">
+              <canvas id="connections" aria-hidden="true"></canvas>
+              <div id="grid" role="group"></div>
+            </div>
+          </div>
+        </section>
+        <aside class="inspector" id="inspector" aria-live="polite"></aside>
+      </div>
+      <div id="additional"></div>
+    </div>
+  </main>
+</body>
+</html>

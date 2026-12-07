@@ -1,0 +1,257 @@
+{
+  "count": 42,
+  "presets": [
+    {
+      "id": "fwfree_01",
+      "file": "/emblems/fwfree/fwfree_01.png",
+      "label": "Escudo FW Free #01",
+      "source": "000_0_6750209"
+    },
+    {
+      "id": "fwfree_02",
+      "file": "/emblems/fwfree/fwfree_02.png",
+      "label": "Escudo FW Free #02",
+      "source": "000_0_0"
+    },
+    {
+      "id": "fwfree_03",
+      "file": "/emblems/fwfree/fwfree_03.png",
+      "label": "Escudo FW Free #03",
+      "source": "001_1_12289"
+    },
+    {
+      "id": "fwfree_04",
+      "file": "/emblems/fwfree/fwfree_04.png",
+      "label": "Escudo FW Free #04",
+      "source": "002_1_9674753"
+    },
+    {
+      "id": "fwfree_05",
+      "file": "/emblems/fwfree/fwfree_05.png",
+      "label": "Escudo FW Free #05",
+      "source": "003_1_9793537"
+    },
+    {
+      "id": "fwfree_06",
+      "file": "/emblems/fwfree/fwfree_06.png",
+      "label": "Escudo FW Free #06",
+      "source": "004_1_10100737"
+    },
+    {
+      "id": "fwfree_07",
+      "file": "/emblems/fwfree/fwfree_07.png",
+      "label": "Escudo FW Free #07",
+      "source": "005_1_12410881"
+    },
+    {
+      "id": "fwfree_08",
+      "file": "/emblems/fwfree/fwfree_08.png",
+      "label": "Escudo FW Free #08",
+      "source": "006_1_13606913"
+    },
+    {
+      "id": "fwfree_09",
+      "file": "/emblems/fwfree/fwfree_09.png",
+      "label": "Escudo FW Free #09",
+      "source": "007_1_555"
+    },
+    {
+      "id": "fwfree_10",
+      "file": "/emblems/fwfree/fwfree_10.png",
+      "label": "Escudo FW Free #10",
+      "source": "008_1_16183297"
+    },
+    {
+      "id": "fwfree_11",
+      "file": "/emblems/fwfree/fwfree_11.png",
+      "label": "Escudo FW Free #11",
+      "source": "009_1_19447809"
+    },
+    {
+      "id": "fwfree_12",
+      "file": "/emblems/fwfree/fwfree_12.png",
+      "label": "Escudo FW Free #12",
+      "source": "010_1_20742145"
+    },
+    {
+      "id": "fwfree_13",
+      "file": "/emblems/fwfree/fwfree_13.png",
+      "label": "Escudo FW Free #13",
+      "source": "011_1_22409217"
+    },
+    {
+      "id": "fwfree_14",
+      "file": "/emblems/fwfree/fwfree_14.png",
+      "label": "Escudo FW Free #14",
+      "source": "012_1_28659713"
+    },
+    {
+      "id": "fwfree_15",
+      "file": "/emblems/fwfree/fwfree_15.png",
+      "label": "Escudo FW Free #15",
+      "source": "013_1_34930689"
+    },
+    {
+      "id": "fwfree_16",
+      "file": "/emblems/fwfree/fwfree_16.png",
+      "label": "Escudo FW Free #16",
+      "source": "014_1_31842305"
+    },
+    {
+      "id": "fwfree_17",
+      "file": "/emblems/fwfree/fwfree_17.png",
+      "label": "Escudo FW Free #17",
+      "source": "015_1_35004417"
+    },
+    {
+      "id": "fwfree_18",
+      "file": "/emblems/fwfree/fwfree_18.png",
+      "label": "Escudo FW Free #18",
+      "source": "016_1_35602433"
+    },
+    {
+      "id": "fwfree_19",
+      "file": "/emblems/fwfree/fwfree_19.png",
+      "label": "Escudo FW Free #19",
+      "source": "017_1_2908161"
+    },
+    {
+      "id": "fwfree_20",
+      "file": "/emblems/fwfree/fwfree_20.png",
+      "label": "Escudo FW Free #20",
+      "source": "018_1_66666666"
+    },
+    {
+      "id": "fwfree_21",
+      "file": "/emblems/fwfree/fwfree_21.png",
+      "label": "Escudo FW Free #21",
+      "source": "019_1_29564929"
+    },
+    {
+      "id": "fwfree_22",
+      "file": "/emblems/fwfree/fwfree_22.png",
+      "label": "Escudo FW Free #22",
+      "source": "020_1_36139009"
+    },
+    {
+      "id": "fwfree_23",
+      "file": "/emblems/fwfree/fwfree_23.png",
+      "label": "Escudo FW Free #23",
+      "source": "021_1_123456789"
+    },
+    {
+      "id": "fwfree_24",
+      "file": "/emblems/fwfree/fwfree_24.png",
+      "label": "Escudo FW Free #24",
+      "source": "022_1_90113"
+    },
+    {
+      "id": "fwfree_25",
+      "file": "/emblems/fwfree/fwfree_25.png",
+      "label": "Escudo FW Free #25",
+      "source": "023_1_35946497"
+    },
+    {
+      "id": "fwfree_26",
+      "file": "/emblems/fwfree/fwfree_26.png",
+      "label": "Escudo FW Free #26",
+      "source": "024_1_37167105"
+    },
+    {
+      "id": "fwfree_27",
+      "file": "/emblems/fwfree/fwfree_27.png",
+      "label": "Escudo FW Free #27",
+      "source": "025_1_38780929"
+    },
+    {
+      "id": "fwfree_28",
+      "file": "/emblems/fwfree/fwfree_28.png",
+      "label": "Escudo FW Free #28",
+      "source": "026_1_16596993"
+    },
+    {
+      "id": "fwfree_29",
+      "file": "/emblems/fwfree/fwfree_29.png",
+      "label": "Escudo FW Free #29",
+      "source": "027_1_39743489"
+    },
+    {
+      "id": "fwfree_30",
+      "file": "/emblems/fwfree/fwfree_30.png",
+      "label": "Escudo FW Free #30",
+      "source": "028_1_666"
+    },
+    {
+      "id": "fwfree_31",
+      "file": "/emblems/fwfree/fwfree_31.png",
+      "label": "Escudo FW Free #31",
+      "source": "029_1_40017921"
+    },
+    {
+      "id": "fwfree_32",
+      "file": "/emblems/fwfree/fwfree_32.png",
+      "label": "Escudo FW Free #32",
+      "source": "030_1_777"
+    },
+    {
+      "id": "fwfree_33",
+      "file": "/emblems/fwfree/fwfree_33.png",
+      "label": "Escudo FW Free #33",
+      "source": "031_1_35590145"
+    },
+    {
+      "id": "fwfree_34",
+      "file": "/emblems/fwfree/fwfree_34.png",
+      "label": "Escudo FW Free #34",
+      "source": "032_1_35770369"
+    },
+    {
+      "id": "fwfree_35",
+      "file": "/emblems/fwfree/fwfree_35.png",
+      "label": "Escudo FW Free #35",
+      "source": "033_1_15126529"
+    },
+    {
+      "id": "fwfree_36",
+      "file": "/emblems/fwfree/fwfree_36.png",
+      "label": "Escudo FW Free #36",
+      "source": "034_1_40349697"
+    },
+    {
+      "id": "fwfree_37",
+      "file": "/emblems/fwfree/fwfree_37.png",
+      "label": "Escudo FW Free #37",
+      "source": "035_1_40783873"
+    },
+    {
+      "id": "fwfree_38",
+      "file": "/emblems/fwfree/fwfree_38.png",
+      "label": "Escudo FW Free #38",
+      "source": "036_1_29655041"
+    },
+    {
+      "id": "fwfree_39",
+      "file": "/emblems/fwfree/fwfree_39.png",
+      "label": "Escudo FW Free #39",
+      "source": "037_1_40914945"
+    },
+    {
+      "id": "fwfree_40",
+      "file": "/emblems/fwfree/fwfree_40.png",
+      "label": "Escudo FW Free #40",
+      "source": "038_1_32769"
+    },
+    {
+      "id": "fwfree_41",
+      "file": "/emblems/fwfree/fwfree_41.png",
+      "label": "Escudo FW Free #41",
+      "source": "039_1_41627649"
+    },
+    {
+      "id": "fwfree_42",
+      "file": "/emblems/fwfree/fwfree_42.png",
+      "label": "Escudo FW Free #42",
+      "source": "040_1_21540865"
+    }
+  ]
+}

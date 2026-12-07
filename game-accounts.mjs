@@ -1,0 +1,54 @@
+import {spawn} from "node:child_process";
+import {join, isAbsolute} from "node:path";
+
+export const gameName = /^[a-z0-9_-]{4,10}$/;
+export const gamePassword = /^[a-z0-9_-]{8,10}$/;
+
+/**
+ * Phase 1 / Phase 2 Soul Leaves delivery bridge.
+ * In Phase 1 (before Codex delivers the exact MariaDB usecashnow/addcash spec),
+ * returns { delivered: false, queued: true } so rewards accumulate safely in SQLite.
+ */
+export function createLeavesDeliverer(root, config = process.env.FW_GAME_DB_CONFIG) {
+  const enabled = process.env.FW_REWARD_ENABLED === "true";
+  return async ({ gameId, gameName: targetName, leaves, reason, ref }) => {
+    if (!enabled || !config) return { delivered: false, queued: true, reason: "REALM_REWARD_DISABLED" };
+    // Phase 2 hook: invoke deploy/realm-rewards.php once MariaDB reward SQL is verified by Codex.
+    return { delivered: false, queued: true, reason: "REALM_REWARD_PENDING_PHASE2", gameId, targetName, leaves, ref };
+  };
+}
+
+export function createRealmConnector(root, config = process.env.FW_GAME_DB_CONFIG) {
+  if (!config) return null;
+  if (!isAbsolute(config)) throw Error("FW_GAME_DB_CONFIG must be an absolute path");
+  return input => new Promise((resolve, reject) => {
+    const request = spawn("php", [join(root, "deploy", "realm-accounts.php"), config], {
+      shell: false, stdio: ["pipe", "pipe", "ignore"], env: {PATH: process.env.PATH},
+    });
+    let result = "";
+    const stop = setTimeout(() => request.kill(), 12000);
+    request.stdin.on("error", () => request.kill());
+    request.stdout.on("data", data => {
+      result += data.toString("utf8");
+      if (result.length > 1024) request.kill();
+    });
+    request.once("error", () => {
+      clearTimeout(stop);
+      reject(Error("REALM_UNAVAILABLE"));
+    });
+    request.once("close", code => {
+      clearTimeout(stop);
+      try {
+        const reply = JSON.parse(result);
+        if (code === 0 && Number.isSafeInteger(reply.id) && reply.id > 0 && gameName.test(reply.name)) {
+          return resolve(reply);
+        }
+        const known = ["REALM_NAME_TAKEN", "REALM_ACCOUNT_NOT_FOUND", "REALM_ACCOUNT_LINKED"];
+        reject(Error(known.includes(reply.error) ? reply.error : "REALM_UNAVAILABLE"));
+      } catch {
+        reject(Error("REALM_UNAVAILABLE"));
+      }
+    });
+    request.stdin.end(JSON.stringify(input));
+  });
+}

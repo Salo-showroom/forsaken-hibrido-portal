@@ -1,0 +1,18 @@
+{
+  "verified_at": "2026-11-14T14:30:50.2836657-04:00",
+  "home_http_status": 200,
+  "profiles": 29,
+  "talent_entries": 3456.0,
+  "realm_port_online": true,
+  "admin_setup_ready": true,
+  "mail_mode": "local",
+  "public_deployed": false,
+  "smtp_external_verified": false,
+  "smtp_local_test_passed": true,
+  "tests_passed": 5,
+  "game_account_integration": false,
+  "desktop_1440_verified": true,
+  "mobile_390_no_horizontal_overflow": true,
+  "portal_url": "http://127.0.0.1:4177",
+  "admin_url": "http://127.0.0.1:4177/#admin"
+}
