@@ -102,12 +102,12 @@ export function Account({user,t,lang,site,setAuth,notify,errorText,catalog}){
  </div>
  {site.realmAccounts&&user.role==="player"?<div className="info-card"><h2>{t.gameAccount}</h2>{user.gameName&&<p>{t.gameLogin} <strong>{user.gameName}</strong></p>}
  {user.pendingApproval?<p>{t.gameApproval}</p>:<button className="outline-button" onClick={invite} disabled={sending}>{sending?t.loading:t.gameInvite}</button>}</div>:!site.realmAccounts&&<p className="notice">{t.portalAccount}</p>}
- <form className="info-card stack-form" onSubmit={changeEmail} style={{marginTop:20}}>
+ {!site.firebaseMode&&!site.staticMode&&<form className="info-card stack-form" onSubmit={changeEmail} style={{marginTop:20}}>
   <h3>{t.changeEmailTitle}</h3>
   <p className="small-note">{t.changeEmailHint}</p>
   <Field label={t.email} name="newEmail" type="email" required/>
   <Field label={t.currentPassword} name="password" type="password" required/>
   <button className="outline-button" disabled={changingEmail}>{changingEmail?t.loading:t.submit}</button>
- </form>
+ </form>}
  <h2 style={{marginTop:28}}>{t.savedBuilds}</h2>{!builds.length&&<p>{t.noBuilds}</p>}<div className="saved-builds">{builds.map(b=><article className="info-card" key={b.id}><Sparkles size={24}/><h3>{b.name}</h3><p>{catalog?.profiles.find(p=>p.key===b.profile)?.labels?.[lang]||catalog?.profiles.find(p=>p.key===b.profile)?.label||b.profile}</p><a className="underlined-link" href={"#talents?"+new URLSearchParams({profile:b.profile,build:b.ranks})}>{t.explore}<ArrowRight size={15}/></a><button className="icon-button" aria-label="Eliminar / Delete" onClick={async()=>{try{await api("/builds",{id:b.id},"DELETE");await load();}catch(err){notify(errorText(err));}}}><Trash2 size={16}/></button></article>)}</div></section>;
 }

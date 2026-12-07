@@ -1,5 +1,6 @@
 import React,{useEffect,useRef} from "react";
 import {Swords,X,ArrowUpRight} from "lucide-react";
+import {handlesFirebaseRoute,firebaseApi} from "./firebase-portal";
 const BASE=(import.meta.env.BASE_URL||"/").replace(/\/?$/,"/");
 export const asset=p=>{if(!p)return p;const s=String(p);return /^(https?:|data:|blob:|#)/.test(s)?s:BASE+s.replace(/^\/+/,"");};
 let runtimeApiBase=(import.meta.env.VITE_API_BASE||"").replace(/\/+$/,"");
@@ -17,17 +18,25 @@ async function resolveApiBase(){
 }
 export const apiUrl=path=>runtimeApiBase+"/api"+path;
 export async function api(path,data,method=data?"POST":"GET"){
+ if(handlesFirebaseRoute(path))return await firebaseApi(path,data,method);
  const base=await resolveApiBase();
  const headers=data?{"Content-Type":"application/json"}:{};
  if(base){const tok=localStorage.getItem("fw-session-token");if(tok)headers["Authorization"]="Bearer "+tok;}
- const response=await fetch(base+"/api"+path,{method,headers,body:data?JSON.stringify(data):undefined,credentials:base?"include":"same-origin"});
- const ct=response.headers.get("content-type")||"";
- if(!ct.includes("application/json"))throw Error("STATIC_MODE");
- const result=await response.json();
- if(!response.ok)throw Error(result.error||"NETWORK");
- if(result?.sessionToken)localStorage.setItem("fw-session-token",result.sessionToken);
- if(path==="/auth/logout")localStorage.removeItem("fw-session-token");
- return result;
+ const ctrl=base?new AbortController():null;
+ const timer=ctrl?setTimeout(()=>ctrl.abort(),3500):null;
+ try{
+  const response=await fetch(base+"/api"+path,{method,headers,body:data?JSON.stringify(data):undefined,credentials:base?"include":"same-origin",signal:ctrl?.signal});
+  const ct=response.headers.get("content-type")||"";
+  if(!ct.includes("application/json"))throw Error("STATIC_MODE");
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||"NETWORK");
+  if(result?.sessionToken)localStorage.setItem("fw-session-token",result.sessionToken);
+  if(path==="/auth/logout")localStorage.removeItem("fw-session-token");
+  return result;
+ }catch(err){
+  if(err?.name==="AbortError")throw Error("STATIC_MODE");
+  throw err;
+ }finally{if(timer)clearTimeout(timer);}
 }
 export function Emblem(){return <span className="emblem" aria-hidden="true"><Swords size={26} strokeWidth={1.2}/></span>}
 export function PageHeading({label,title,description}){return <div className="page-heading">{label&&<span className="eyebrow">{label}</span>}<h1>{title}</h1>{description&&<p>{description}</p>}</div>}

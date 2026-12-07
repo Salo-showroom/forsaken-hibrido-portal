@@ -45,8 +45,10 @@
   },
   "online": false,
   "staticMode": true,
-  "mailMode": "static",
-  "registration": false,
+  "firebaseMode": true,
+  "mailMode": "firebase",
+  "registration": true,
+  "requireEmailVerification": false,
   "realmAccounts": false,
   "adminSetup": false
 }
