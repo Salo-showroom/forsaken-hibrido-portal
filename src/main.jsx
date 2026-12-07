@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowRight, ArrowUpRight, ChevronDown, Download, Globe2, ShieldCheck, Swords, Sparkles, UserRound, BookOpen, Menu, X, CircleHelp, Crown, Settings2 } from "lucide-react";
 import { copy, errors } from "./copy";
-import { api, Emblem, PageHeading, NewsCards, Modal } from "./shared";
+import { api, asset, Emblem, PageHeading, NewsCards, Modal } from "./shared";
 import { AuthModal, Verify, ResetPassword, Account } from "./account";
 import Calculator from "./calculator";
 import Admin from "./admin";
@@ -34,11 +34,28 @@ function App() {
         const safeCode = /^[A-Z0-9_]{3,40}$/.test(code) ? ` (${code})` : "";
         return (lang === "es" ? "No se pudo completar la operación." : "The operation could not be completed.") + safeCode;
     };
-    const reload = async () => { const value = await api("/public"); setSite(previous => previous && JSON.stringify(previous.content) === JSON.stringify(value.content) ? { ...value, content: previous.content } : value); return value; };
+    const fallbackSite = { content: { title: "Forsaken Híbrido", headline: { es: "Dos mundos.\nUn nuevo destino.", en: "Two worlds.\nOne new destiny." }, description: { es: "La magia de Eyrda y el legado de Lineage II se encuentran.", en: "The magic of Eyrda meets the legacy of Lineage II." }, downloads: [], discord: "", videos: [], news: [] }, online: false, staticMode: true };
+    const reload = async () => {
+        try {
+            const value = await api("/public");
+            setSite(previous => previous && JSON.stringify(previous.content) === JSON.stringify(value.content) ? { ...value, content: previous.content } : value);
+            return value;
+        } catch {
+            try {
+                const snapRes = await fetch(asset("public-snapshot.json"), { cache: "no-cache" });
+                const snap = snapRes.ok ? await snapRes.json() : fallbackSite;
+                setSite(previous => previous || snap);
+                return snap;
+            } catch {
+                setSite(previous => previous || fallbackSite);
+                return fallbackSite;
+            }
+        }
+    };
     useEffect(() => {
-        reload().catch(err => notify(errorText(err)));
+        reload().catch(() => { });
         api("/me").then(r => setUser(r.user)).catch(() => { });
-        fetch("/talents.json", { cache: "no-cache" }).then(r => r.json()).then(setCatalog).catch(() => notify(t.badBuild));
+        fetch(asset("talents.json"), { cache: "no-cache" }).then(r => r.json()).then(setCatalog).catch(() => notify(t.badBuild));
         const timer = setInterval(() => reload().catch(() => { }), 60000);
         const update = () => { setRoute(getRoute()); setMenu(false); window.scrollTo({ top: 0 }); };
         window.addEventListener("hashchange", update);
@@ -57,7 +74,7 @@ function App() {
                 <button className="login-button" onClick={() => user ? navigate(user.role === "admin" ? "admin" : "account") : setAuth("login")}><UserRound size={15} /><span>{user?.username || t.login}</span></button><button className="menu-button" aria-label="Menú" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button></div></header>
         <main id="main" tabIndex={-1}>
             {route === "home" && <>
-                <section className="hero"><img className="hero-art" src="/images/eyrda-hero.webp" alt="" fetchPriority="high" /><div className="hero-shade" />
+                <section className="hero"><img className="hero-art" src={asset("images/eyrda-hero.webp")} alt="" fetchPriority="high" /><div className="hero-shade" />
                     <div className="hero-content"><div className="eyebrow"><span className="ornament" />FORSAKEN WORLD × LINEAGE II</div>
                         <h1>{text(site.content.headline).split("\n").map((line, i) => <React.Fragment key={i}>{i > 0 && <br />}{line}</React.Fragment>)}</h1>
                         <p className="hero-description">{text(site.content.description)}</p>
@@ -67,7 +84,7 @@ function App() {
                         <a href="#legado" onClick={e => { e.preventDefault(); document.querySelector("#legado")?.scrollIntoView({ behavior: "smooth" }); }} className="scroll-cue">{lang === "es" ? "TU HISTORIA COMIENZA AQUÍ" : "YOUR STORY STARTS HERE"}<ChevronDown size={15} /></a><span className="hero-location">E Y R D A <span>✧</span></span></div></section>
                 <section className="intro section-wrap" id="legado"><div className="section-heading"><span className="eyebrow">{lang === "es" ? "BIENVENIDO A TU PRÓXIMO MUNDO" : "WELCOME TO YOUR NEXT WORLD"}</span><h2>{t.legacy}</h2><p>{t.legacyDesc}</p></div>
                     <div className="feature-grid">{[[Swords, t.races, t.racesDesc, t.explore, "realm"], [Sparkles, t.build, t.buildDesc, t.createBuild, "talents"], [Globe2, t.adventure, t.adventureDesc, t.getClient, "download"]].map(([Icon, title, desc, action, page], i) => <a className={"feature-card feature-" + i} href={"#" + page} key={title}><div className="feature-icon"><Icon size={23} strokeWidth={1.3} /></div><h3>{title}</h3><p>{desc}</p><span>{action}<ArrowUpRight size={16} /></span></a>)}</div></section>
-                <section className="realm-band section-wrap"><div className="realm-window"><img src="/images/eyrda-hero.webp" loading="lazy" alt={lang === "es" ? "Ciudad fantástica de Eyrda entre montañas" : "Fantasy city of Eyrda among mountains"} /><span className="picture-caption">{lang === "es" ? "EL PUERTO DE LAS POSIBILIDADES" : "THE HARBOR OF POSSIBILITIES"}</span></div><div className="realm-copy"><span className="eyebrow">{lang === "es" ? "EL LEGADO CONTINÚA" : "THE LEGACY CONTINUES"}</span><h2>{t.realmTitle}</h2><p>{t.realmText}</p><div className="realm-statistics"><div><strong>7</strong><span>{t.seven}</span></div><div><strong>3</strong><span>{t.branches}</span></div><div><strong>71</strong><span>{t.points}</span></div></div><a className="underlined-link" href="#realm">{t.discover}<ArrowRight size={16} /></a></div></section>
+                <section className="realm-band section-wrap"><div className="realm-window"><img src={asset("images/eyrda-hero.webp")} loading="lazy" alt={lang === "es" ? "Ciudad fantástica de Eyrda entre montañas" : "Fantasy city of Eyrda among mountains"} /><span className="picture-caption">{lang === "es" ? "EL PUERTO DE LAS POSIBILIDADES" : "THE HARBOR OF POSSIBILITIES"}</span></div><div className="realm-copy"><span className="eyebrow">{lang === "es" ? "EL LEGADO CONTINÚA" : "THE LEGACY CONTINUES"}</span><h2>{t.realmTitle}</h2><p>{t.realmText}</p><div className="realm-statistics"><div><strong>7</strong><span>{t.seven}</span></div><div><strong>3</strong><span>{t.branches}</span></div><div><strong>71</strong><span>{t.points}</span></div></div><a className="underlined-link" href="#realm">{t.discover}<ArrowRight size={16} /></a></div></section>
                 <section className="news-section section-wrap"><div className="split-heading"><div><span className="eyebrow">{t.latest}</span><h2>{t.latestSub}</h2></div><a href="#news" className="text-button">{t.allNews}<ArrowUpRight size={17} /></a></div><NewsCards items={site.content.news.slice(0, 2)} {...{ lang, t, text, setSelectedNews }} /></section>
                 {(site.content.videos || []).length > 0 && <section className="news-section section-wrap"><div className="split-heading"><div><span className="eyebrow">E Y R D A · MEDIA</span><h2>{t.videosTitle}</h2></div><a href="#videos" className="text-button">{t.allVideos}<ArrowUpRight size={17} /></a></div><div className="video-grid">{site.content.videos.slice(0, 2).map((v, i) => <article className="info-card video-card" key={v.id || i}><VideoEmbed url={v.url} title={text(v.title)} /><div className="video-meta"><span className="eyebrow">{text(v.category)}</span><h3>{text(v.title)}</h3><time>{v.date}</time></div></article>)}</div></section>}
                 <section className="join-banner section-wrap"><span className="eyebrow">FORSAKEN HÍBRIDO</span><h2>{t.join}</h2><p>{t.joinDesc}</p><button className="gold-button" onClick={() => user ? navigate("download") : setAuth("register")}>{user ? t.getClient : t.register}<ArrowRight size={16} /></button></section>
@@ -97,6 +114,6 @@ function App() {
 function Realm({ lang, t, navigate }) {
     const [index, setIndex] = useState(0);
     const [race, es, en, classes, Icon] = races[index];
-    return <section className="inner-page section-wrap"><PageHeading label="FORSAKEN × LINEAGE II" title={t.races} description={t.racesDesc} /><div className="race-tabs" role="tablist">{races.map(([name], i) => <button role="tab" aria-selected={index === i} onClick={() => setIndex(i)} key={name}>{name}</button>)}</div><div className="race-panel"><div className="race-portrait"><img src="/images/eyrda-hero.webp" alt="" /><div className="race-sigil"><Icon size={100} strokeWidth={.65} /></div></div><div className="race-details"><span className="eyebrow">LINEAGE II · {index + 1}/7</span><h2>{race}</h2><h3>{lang === "es" ? es : en}</h3><p>{t.realmText}</p><div className="class-label"><Swords size={17} />{classes}</div><button className="gold-button" onClick={() => navigate("talents")}>{t.createBuild}<ArrowRight size={17} /></button></div></div></section>;
+    return <section className="inner-page section-wrap"><PageHeading label="FORSAKEN × LINEAGE II" title={t.races} description={t.racesDesc} /><div className="race-tabs" role="tablist">{races.map(([name], i) => <button role="tab" aria-selected={index === i} onClick={() => setIndex(i)} key={name}>{name}</button>)}</div><div className="race-panel"><div className="race-portrait"><img src={asset("images/eyrda-hero.webp")} alt="" /><div className="race-sigil"><Icon size={100} strokeWidth={.65} /></div></div><div className="race-details"><span className="eyebrow">LINEAGE II · {index + 1}/7</span><h2>{race}</h2><h3>{lang === "es" ? es : en}</h3><p>{t.realmText}</p><div className="class-label"><Swords size={17} />{classes}</div><button className="gold-button" onClick={() => navigate("talents")}>{t.createBuild}<ArrowRight size={17} /></button></div></div></section>;
 }
 createRoot(document.getElementById("root")).render(<App />);

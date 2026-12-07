@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from "react";
 import {Copy, Minus, Plus, RotateCcw, Save, Sparkles} from "lucide-react";
-import {api, Field} from "./shared";
+import {api, asset, Field} from "./shared";
 import {changeRank, requirement, resolveBuildProfile, spent, validateBuild} from "./talent-rules.mjs";
 import "./talent-panel.css";
 
@@ -14,20 +14,27 @@ function TalentPanel({profile, ranks, selected, select, adjust, addLabel, lang, 
   for (const node of nodes) points[node.branch] += (ranks[node.id] || 0) * node.cost;
   return <div className="talent-window" aria-label={panel.title[lang]}>
     <div className="talent-window-x" tabIndex={0} aria-label={t.calculator}>
-      <div className="talent-window-surface" style={{"--panel-width": panel.width + "px"}}>
+      <div className="talent-window-surface" style={{
+        "--panel-width": panel.width + "px",
+        "--tp-title": `url(${asset("talent-panel/titlepicture.png")})`,
+        "--tp-line": `url(${asset("talent-panel/talent_line.png")})`,
+        "--tp-iconback": `url(${asset("talent-panel/iconback_gray.png")})`,
+        "--tp-plus1": `url(${asset("talent-panel/treeplus_1.png")})`,
+        "--tp-plus3": `url(${asset("talent-panel/treeplus_3.png")})`
+      }}>
         <h2 className="talent-window-title">{panel.title[lang]}</h2>
         <div className="talent-branch-headings">
-          {panel.branches[lang].map((name, i) => <h3 key={i} style={{backgroundImage: "url(" + panel.branchArt[i] + ")"}}>
+          {panel.branches[lang].map((name, i) => <h3 key={i} style={{backgroundImage: "url(" + asset(panel.branchArt[i]) + ")"}}>
             {name} <span aria-label={points[i] + " " + t.assigned}>({points[i]})</span>
           </h3>)}
         </div>
         <div className="talent-window-scroll" key={profile.key} style={{
-          height: panel.viewport, backgroundImage: "url(" + panel.background + ")"
+          height: panel.viewport, backgroundImage: "url(" + asset(panel.background) + ")"
         }}>
           <div className="talent-map" style={{height: panel.height}}>
             <span className="talent-divider" aria-hidden="true"/>
             <span className="talent-divider" aria-hidden="true"/>
-            {panel.arrows.map(([src, ...rect], i) => <img key={i} src={src} alt="" className="talent-arrow"
+            {panel.arrows.map(([src, ...rect], i) => <img key={i} src={asset(src)} alt="" className="talent-arrow"
               draggable={false} style={frame(rect)}/>)}
             {nodes.map(node => {
               const rank = ranks[node.id] || 0;
@@ -43,7 +50,7 @@ function TalentPanel({profile, ranks, selected, select, adjust, addLabel, lang, 
                     event.preventDefault();
                     if (rank) adjust(node.id, -1);
                   }}>
-                  {node.image ? <img src={node.image} alt="" loading="lazy" draggable={false}/> : <Sparkles size={22}/>}
+                  {node.image ? <img src={asset(node.image)} alt="" loading="lazy" draggable={false}/> : <Sparkles size={22}/>}
                 </button>
                 {addable && <button type="button" className="talent-plus" title={addLabel + " · " + node.name}
                   aria-label={addLabel + " · " + node.name} onClick={() => {
@@ -168,7 +175,7 @@ export default function Calculator({catalog, lang, t, user, notify, errorText, s
       <aside className="talent-inspector">
         {node ? <>
           <div className="selected-talent">
-            {node.image && <img src={node.image} alt=""/>}
+            {node.image && <img src={asset(node.image)} alt=""/>}
             <h2>{node.name}</h2>
           </div>
           {node.description && <p className="talent-description">{node.description}</p>}

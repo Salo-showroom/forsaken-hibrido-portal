@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Shield, Upload, CheckCircle2, Clock, XCircle, RefreshCw, Handshake, Info, Sparkles, Crown } from "lucide-react";
-import { api, PageHeading } from "./shared";
+import { api, asset, PageHeading } from "./shared";
 
 function GuildBadgePreview({ guildName, guildB64, allianceB64, zoom = 1, es = true }) {
   const size = 32 * zoom;
@@ -130,7 +130,7 @@ export default function GuildsPage({ lang, t, user, setAuth, notify, errorText }
     setCustomDataUrl("");
     if (fileRef.current) fileRef.current.value = "";
     try {
-      const resp = await fetch(preset.file);
+      const resp = await fetch(asset(preset.file));
       const blob = await resp.blob();
       const reader = new FileReader();
       reader.onload = () => setPreview16(String(reader.result || "").split(",")[1] || "");
@@ -430,7 +430,7 @@ export default function GuildsPage({ lang, t, user, setAuth, notify, errorText }
                         border: selectedPreset === p.id ? "2px solid #e6c37a" : "1px solid rgba(255,255,255,0.1)"
                       }}
                     >
-                      <img src={p.file} alt={p.label} style={{ width: 24, height: 24, imageRendering: "pixelated" }} />
+                      <img src={asset(p.file)} alt={p.label} style={{ width: 24, height: 24, imageRendering: "pixelated" }} />
                     </button>
                   ))}
                 </div>

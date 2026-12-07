@@ -37,7 +37,7 @@
 .talent-window-title {
   margin: 0;
   padding: 4px 12px 13px;
-  background: url("/talent-panel/titlepicture.png") top center / auto 24px no-repeat;
+  background: var(--tp-title, url("/talent-panel/titlepicture.png")) top center / auto 24px no-repeat;
   color: #fff8d4;
   text-align: center;
   font: 600 15px/1.4 Arial, sans-serif;
@@ -82,7 +82,7 @@
   left: 33.3333%;
   width: 25px;
   transform: translateX(-50%);
-  background: url("/talent-panel/talent_line.png") top center / 100% 419px repeat-y;
+  background: var(--tp-line, url("/talent-panel/talent_line.png")) top center / 100% 419px repeat-y;
   pointer-events: none;
 }
 
@@ -96,7 +96,7 @@
   place-items: center;
   border: 1px solid #889390;
   border-radius: 3px;
-  background: #0a1115 url("/talent-panel/iconback_gray.png") center / 100% 100%;
+  background: #0a1115 var(--tp-iconback, url("/talent-panel/iconback_gray.png")) center / 100% 100%;
   color: #c2c6b4;
 }
 
@@ -115,10 +115,10 @@
   height: 15px;
   z-index: 1;
   border: 1px solid #a6b7b6;
-  background: #223341 url("/talent-panel/treeplus_1.png") center / 100% 100%;
+  background: #223341 var(--tp-plus1, url("/talent-panel/treeplus_1.png")) center / 100% 100%;
 }
 
-.talent-plus:hover { background-image: url("/talent-panel/treeplus_3.png"); }
+.talent-plus:hover { background-image: var(--tp-plus3, url("/talent-panel/treeplus_3.png")); }
 .talent-rank {
   position: absolute;
   top: 100%;

@@ -1,7 +1,13 @@
 import React,{useEffect,useRef} from "react";
 import {Swords,X,ArrowUpRight} from "lucide-react";
+const BASE=(import.meta.env.BASE_URL||"/").replace(/\/?$/,"/");
+export const API_BASE=(import.meta.env.VITE_API_BASE||"").replace(/\/+$/,"");
+export const asset=p=>{if(!p)return p;const s=String(p);return /^(https?:|data:|blob:|#)/.test(s)?s:BASE+s.replace(/^\/+/,"");};
+export const apiUrl=path=>API_BASE+"/api"+path;
 export async function api(path,data,method=data?"POST":"GET"){
- const response=await fetch("/api"+path,{method,headers:data?{"Content-Type":"application/json"}:{},body:data?JSON.stringify(data):undefined});
+ const response=await fetch(apiUrl(path),{method,headers:data?{"Content-Type":"application/json"}:{},body:data?JSON.stringify(data):undefined,credentials:API_BASE?"include":"same-origin"});
+ const ct=response.headers.get("content-type")||"";
+ if(!ct.includes("application/json"))throw Error("STATIC_MODE");
  const result=await response.json();
  if(!response.ok)throw Error(result.error||"NETWORK");
  return result;
@@ -9,7 +15,7 @@ export async function api(path,data,method=data?"POST":"GET"){
 export function Emblem(){return <span className="emblem" aria-hidden="true"><Swords size={26} strokeWidth={1.2}/></span>}
 export function PageHeading({label,title,description}){return <div className="page-heading">{label&&<span className="eyebrow">{label}</span>}<h1>{title}</h1>{description&&<p>{description}</p>}</div>}
 export function Field({label,hint,...props}){return <label className="field"><span>{label}</span><input {...props}/>{hint&&<small>{hint}</small>}</label>}
-export function NewsCards({items,lang,t,text,setSelectedNews}){return <div className="news-grid">{items.map((item,i)=><button className={"news-card news-card-"+i%2} key={item.id||i} onClick={()=>setSelectedNews(item)}><div className="news-image"><img src={item.imageUrl||"/images/eyrda-hero.webp"} alt="" loading="lazy"/><span>{text(item.category)}</span></div><div className="news-content"><time>{new Intl.DateTimeFormat(lang,{day:"numeric",month:"long",year:"numeric"}).format(new Date(item.date+"T12:00:00"))}</time><h3>{text(item.title)}</h3><p>{text(item.text)}</p><span className="underlined-link">{t.read}<ArrowUpRight size={15}/></span></div></button>)}</div>}
+export function NewsCards({items,lang,t,text,setSelectedNews}){return <div className="news-grid">{items.map((item,i)=><button className={"news-card news-card-"+i%2} key={item.id||i} onClick={()=>setSelectedNews(item)}><div className="news-image"><img src={asset(item.imageUrl||"images/eyrda-hero.webp")} alt="" loading="lazy"/><span>{text(item.category)}</span></div><div className="news-content"><time>{new Intl.DateTimeFormat(lang,{day:"numeric",month:"long",year:"numeric"}).format(new Date(item.date+"T12:00:00"))}</time><h3>{text(item.title)}</h3><p>{text(item.text)}</p><span className="underlined-link">{t.read}<ArrowUpRight size={15}/></span></div></button>)}</div>}
 export function Modal({close,title,t,children}){
  const ref=useRef(null);
  useEffect(()=>{

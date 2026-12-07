@@ -13,14 +13,17 @@ function formatRemaining(ms) {
 
 export default function VotePage({ lang, t, user, setAuth, notify, errorText }) {
   const [data, setData] = useState(null);
+  const [offline, setOffline] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
     setBusy(true);
+    setOffline(false);
     try {
       setData(await api("/vote/sites"));
     } catch (err) {
+      setOffline(true);
       notify(errorText(err));
     } finally {
       setBusy(false);
@@ -33,7 +36,18 @@ export default function VotePage({ lang, t, user, setAuth, notify, errorText }) 
     return () => clearInterval(id);
   }, []);
 
-  if (!data) return <section className="inner-page section-wrap"><p>{t.loading}…</p></section>;
+  if (!data) return (
+    <section className="inner-page section-wrap">
+      <PageHeading label="FORSAKEN HÍBRIDO · TOP MMORPG" title={t.voteTitle} description={t.voteDesc} />
+      {offline ? (
+        <div className="info-card centered-card">
+          <LockKeyhole size={32} />
+          <h3>{lang === "es" ? "Servicio de votaciones en vivo no conectado" : "Live voting service not connected"}</h3>
+          <p>{lang === "es" ? "Para votar y recibir Hojas de Alma automáticamente en tu cuenta, esta página debe apuntar al backend activo del servidor." : "To vote and claim Soul Leaves automatically, this site needs an active backend server."}</p>
+        </div>
+      ) : <p>{t.loading}…</p>}
+    </section>
+  );
 
   return (
     <section className="inner-page section-wrap">

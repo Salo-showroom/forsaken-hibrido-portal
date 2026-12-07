@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "./shared";
+import { asset } from "./shared";
 import "./wiki.css";
 
 const TAB_ICONS = {
@@ -79,7 +80,7 @@ export default function WikiPage({ lang, t }) {
   const bodyRef = useRef(null);
 
   useEffect(() => {
-    fetch("/wiki/index.json", { cache: "no-cache" })
+    fetch(asset("wiki/index.json"), { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("INDEX_FAILED"))))
       .then(setIndexData)
       .catch(() => setArticleError("No se pudo cargar el índice de la Wiki."));
@@ -100,7 +101,7 @@ export default function WikiPage({ lang, t }) {
 
   useEffect(() => {
     if (wikiLoc.mode !== "gallery" || galleryData) return;
-    fetch("/wiki/galeria.json", { cache: "no-cache" })
+    fetch(asset("wiki/galeria.json"), { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setGalleryData)
       .catch(() => {});
@@ -122,7 +123,7 @@ export default function WikiPage({ lang, t }) {
     let cancelled = false;
     setLoadingArticle(true);
     setArticleError("");
-    fetch(`/wiki/articles/${slug}.json`, { cache: "no-cache" })
+    fetch(asset(`wiki/articles/${slug}.json`), { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("NOT_FOUND"))))
       .then((data) => {
         if (cancelled) return;

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { QrCode, Upload, Clock, Sparkles, CheckCircle2, LockKeyhole } from "lucide-react";
-import { api, PageHeading, Field } from "./shared";
+import { api, apiUrl, PageHeading, Field } from "./shared";
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -13,6 +13,7 @@ function readFileAsDataUrl(file) {
 
 export default function RechargePage({ lang, t, text, user, setAuth, notify, errorText }) {
   const [config, setConfig] = useState(null);
+  const [offline, setOffline] = useState(false);
   const [history, setHistory] = useState([]);
   const [selectedPkg, setSelectedPkg] = useState("custom");
   const [gameName, setGameName] = useState(user?.gameName || user?.username || "");
@@ -27,6 +28,7 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
 
   const load = async () => {
     try {
+      setOffline(false);
       const cfg = await api("/recharges/config");
       setConfig(cfg);
       if (cfg.packages?.length && selectedPkg === "custom") {
@@ -38,6 +40,7 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
         setHistory(mine.items || []);
       }
     } catch (err) {
+      setOffline(true);
       notify(errorText(err));
     }
   };
@@ -104,7 +107,18 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
     }
   };
 
-  if (!config) return <section className="inner-page section-wrap"><p>{t.loading}…</p></section>;
+  if (!config) return (
+    <section className="inner-page section-wrap">
+      <PageHeading label="HOJAS DE ALMA · QR" title={t.rechargeTitle} description={t.rechargeDesc} />
+      {offline ? (
+        <div className="info-card centered-card">
+          <LockKeyhole size={32} />
+          <h3>{lang === "es" ? "Servicio de recargas en vivo no conectado" : "Live top-up service not connected"}</h3>
+          <p>{lang === "es" ? "El envío de comprobantes y verificación de recargas requiere conectar el backend activo del servidor." : "Submitting receipts requires an active backend server."}</p>
+        </div>
+      ) : <p>{t.loading}…</p>}
+    </section>
+  );
 
   return (
     <section className="inner-page section-wrap">
@@ -122,7 +136,7 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
         <div className="info-card qr-card">
           <span className="eyebrow"><QrCode size={14} /> {t.officialQr}</span>
           {config.hasQr ? (
-            <img className="qr-preview" src="/api/public/qr" alt="QR oficial de recarga" />
+            <img className="qr-preview" src={apiUrl("/public/qr")} alt="QR oficial de recarga" />
           ) : (
             <p className="notice">{t.qrPending}</p>
           )}
