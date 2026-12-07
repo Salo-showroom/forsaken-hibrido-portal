@@ -78,6 +78,8 @@ export async function createPortal(options = {}) {
   const production = options.production ?? (process.env.NODE_ENV === "production");
   const trustLoopbackProxy = options.trustLoopbackProxy ?? (process.env.TRUST_LOOPBACK_PROXY === "true");
   const allowPortalOnlyReg = options.allowPortalOnlyReg ?? (process.env.ALLOW_PORTAL_ONLY_REG === "true");
+  const requireEmailVerification = options.requireEmailVerification ?? (process.env.REQUIRE_EMAIL_VERIFICATION !== "false");
+  const corsOrigins = new Set(String(options.corsOrigins ?? process.env.CORS_ORIGINS ?? "").split(",").map(s => s.trim()).filter(Boolean));
   const driveConfig = {
     webhookUrl: options.driveWebhookUrl ?? process.env.DRIVE_WEBHOOK_URL ?? "",
     webhookSecret: options.driveWebhookSecret ?? process.env.DRIVE_WEBHOOK_SECRET ?? "",
@@ -164,8 +166,13 @@ export async function createPortal(options = {}) {
     if (!session) return null;
     return db.prepare("SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.hash=? AND s.expires>?").get(hash(session), Date.now());
   };
-  const sessionCookie = (res, value, maxAge = 604800) => res.setHeader("Set-Cookie",
-    `fw_session=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`);
+  const sessionCookie = (res, value, maxAge = 604800, req = null) => {
+    const reqOrigin = req?.headers?.origin;
+    const isCrossOriginHttps = !!(reqOrigin && corsOrigins.has(reqOrigin) && reqOrigin.startsWith("https://"));
+    const isHttps = secure || isCrossOriginHttps || (trustLoopbackProxy && req && loopback(req) && String(req.headers["x-forwarded-proto"] || "").startsWith("https"));
+    const sameSite = isCrossOriginHttps ? "SameSite=None; Partitioned" : "SameSite=Lax";
+    res.setHeader("Set-Cookie", `fw_session=${value}; Path=/; HttpOnly; ${sameSite}; Max-Age=${maxAge}${isHttps ? "; Secure" : ""}`);
+  };
   const requirePassword = value => {
     if (typeof value !== "string" || value.length < 10 || value.length > 128) fail("PASSWORD_LENGTH");
   };
@@ -223,6 +230,16 @@ export async function createPortal(options = {}) {
     res.setHeader("Referrer-Policy", "same-origin");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://fwomega.com; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; media-src 'self' https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    const reqOriginHeader = req.headers.origin;
+    const isAllowedCors = !!(reqOriginHeader && corsOrigins.has(reqOriginHeader));
+    if (isAllowedCors) {
+      res.setHeader("Access-Control-Allow-Origin", reqOriginHeader);
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+      res.setHeader("Vary", "Origin");
+      if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
+    }
     try {
       const url = new URL(req.url, origin), path = url.pathname;
       const method = req.method;
@@ -237,7 +254,13 @@ export async function createPortal(options = {}) {
           allowedLocalOrigins.add(`${parsedOrigin.protocol}//localhost${portPart}`);
           allowedLocalOrigins.add(`${parsedOrigin.protocol}//[::1]${portPart}`);
         }
-        if ((requestOrigin && !allowedLocalOrigins.has(requestOrigin)) || req.headers["sec-fetch-site"] === "cross-site") fail("ORIGIN_REJECTED", 403);
+        if (trustLoopbackProxy && loopback(req) && req.headers.host) {
+          const xfProto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim().toLowerCase();
+          if (xfProto === "https" || xfProto === "http") {
+            allowedLocalOrigins.add(`${xfProto}://${req.headers.host}`);
+          }
+        }
+        if (!isAllowedCors && ((requestOrigin && !allowedLocalOrigins.has(requestOrigin)) || req.headers["sec-fetch-site"] === "cross-site")) fail("ORIGIN_REJECTED", 403);
       }
       if (isVotePostback && ["GET", "POST"].includes(method)) {
         const siteId = decodeURIComponent(path.slice("/api/vote/postback/".length)).trim().toLowerCase();
@@ -268,6 +291,7 @@ export async function createPortal(options = {}) {
       if (path === "/api/public" && method === "GET") return json(res, 200, {
         content: JSON.parse(db.prepare("SELECT value FROM content WHERE key='site'").get().value),
         online: await realmStatus(), mailMode, registration: allowRegistration(req), realmAccounts: !!realm,
+        requireEmailVerification,
         adminSetup: !db.prepare("SELECT id FROM users WHERE role='admin' LIMIT 1").get() && local(req)
       });
       if (path === "/api/me" && method === "GET") return json(res, 200, { user: user ? publicUser(user) : null });
@@ -292,6 +316,25 @@ export async function createPortal(options = {}) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) fail("INVALID_EMAIL");
         requirePassword(input.password);
         if (db.prepare("SELECT id FROM users WHERE username=? OR email=?").get(username, email)) fail("ACCOUNT_EXISTS", 409);
+        if (!requireEmailVerification) {
+          let id;
+          db.exec("BEGIN IMMEDIATE");
+          try {
+            id = db.prepare("INSERT INTO users(username,email,password,verified,created_at,vote_ref) VALUES(?,?,?,1,?,?)")
+              .run(username, email, passwordHash(input.password), Date.now(), generateVoteRef()).lastInsertRowid;
+            const legacy = !!realm && input.existingGameAccount === true;
+            if (realm) db.prepare("INSERT INTO game_profiles(user_id,web_ref,legacy) VALUES(?,?,?)").run(id, token(), +legacy);
+            enqueueDriveEvent(db, "account_created", { userId: Number(id), username, gameName: "", email, status: "active" });
+            db.exec("COMMIT");
+          } catch (error) { db.exec("ROLLBACK"); throw error; }
+          triggerDriveSync();
+          const created = db.prepare("SELECT * FROM users WHERE id=?").get(id);
+          const sessVal = token();
+          db.prepare("DELETE FROM sessions WHERE expires<?").run(Date.now());
+          db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash(sessVal), created.id, Date.now() + 604800000);
+          sessionCookie(res, sessVal, 604800, req);
+          return json(res, 201, { ok: true, autoVerified: true, mailMode, user: publicUser(created) });
+        }
         const id = db.prepare("INSERT INTO users(username,email,password,created_at,vote_ref) VALUES(?,?,?,?,?)")
           .run(username, email, passwordHash(input.password), Date.now(), generateVoteRef()).lastInsertRowid;
         const legacy = !!realm && input.existingGameAccount === true;
@@ -310,12 +353,12 @@ export async function createPortal(options = {}) {
         const value = token();
         db.prepare("DELETE FROM sessions WHERE expires<?").run(Date.now());
         db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash(value), found.id, Date.now() + 604800000);
-        sessionCookie(res, value); return json(res, 200, { user: publicUser(found) });
+        sessionCookie(res, value, 604800, req); return json(res, 200, { user: publicUser(found) });
       }
       if (path === "/api/auth/logout" && method === "POST") {
         const value = req.headers.cookie?.match(/fw_session=([a-f0-9]{64})/)?.[1];
         if (value) db.prepare("DELETE FROM sessions WHERE hash=?").run(hash(value));
-        sessionCookie(res, "", 0); return json(res, 200, { ok: true });
+        sessionCookie(res, "", 0, req); return json(res, 200, { ok: true });
       }
       if (path === "/api/auth/verify" && method === "POST") {
         limit(req, "verify", 30);

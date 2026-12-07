@@ -1,11 +1,24 @@
 import React,{useEffect,useRef} from "react";
 import {Swords,X,ArrowUpRight} from "lucide-react";
 const BASE=(import.meta.env.BASE_URL||"/").replace(/\/?$/,"/");
-export const API_BASE=(import.meta.env.VITE_API_BASE||"").replace(/\/+$/,"");
 export const asset=p=>{if(!p)return p;const s=String(p);return /^(https?:|data:|blob:|#)/.test(s)?s:BASE+s.replace(/^\/+/,"");};
-export const apiUrl=path=>API_BASE+"/api"+path;
+let runtimeApiBase=(import.meta.env.VITE_API_BASE||"").replace(/\/+$/,"");
+let configPromise=null;
+async function resolveApiBase(){
+ if(runtimeApiBase)return runtimeApiBase;
+ if(typeof location==="undefined"||!location.hostname.endsWith(".github.io"))return "";
+ if(!configPromise){
+  configPromise=fetch(asset("site-config.json"),{cache:"no-cache"})
+   .then(r=>r.ok?r.json():{})
+   .then(cfg=>{runtimeApiBase=String(cfg?.apiBase||"").replace(/\/+$/,"");return runtimeApiBase;})
+   .catch(()=>"");
+ }
+ return configPromise;
+}
+export const apiUrl=path=>runtimeApiBase+"/api"+path;
 export async function api(path,data,method=data?"POST":"GET"){
- const response=await fetch(apiUrl(path),{method,headers:data?{"Content-Type":"application/json"}:{},body:data?JSON.stringify(data):undefined,credentials:API_BASE?"include":"same-origin"});
+ const base=await resolveApiBase();
+ const response=await fetch(base+"/api"+path,{method,headers:data?{"Content-Type":"application/json"}:{},body:data?JSON.stringify(data):undefined,credentials:base?"include":"same-origin"});
  const ct=response.headers.get("content-type")||"";
  if(!ct.includes("application/json"))throw Error("STATIC_MODE");
  const result=await response.json();

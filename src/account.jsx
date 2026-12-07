@@ -11,7 +11,7 @@ export function AuthModal({mode,setMode,lang,t,setUser,errorText,site,navigate})
   try{
    if(mode==="login"){const r=await api("/auth/login",data);setUser(r.user);setMode(null);navigate(r.user.role==="admin"?"admin":"account");}
    else if(mode==="forgot"){await api("/auth/request-reset",{email:data.email,language:lang});setSuccess(true);}
-   else{await api(mode==="resend"?"/auth/resend":"/auth/register",{...data,language:lang,existingGameAccount:data.existingGameAccount==="on"});setSuccess(true);}
+   else{const r=await api(mode==="resend"?"/auth/resend":"/auth/register",{...data,language:lang,existingGameAccount:data.existingGameAccount==="on"});if(r.autoVerified&&r.user){setUser(r.user);setMode(null);navigate(r.user.role==="admin"?"admin":"account");}else{setSuccess(true);}}
   }catch(err){setError(errorText(err));}finally{setBusy(false);}
  };
  const title=success?(mode==="forgot"?t.resetTitle:t.verify):mode==="login"?t.login:mode==="resend"?t.resend:mode==="forgot"?t.forgotPassword:t.register;
@@ -27,7 +27,7 @@ export function AuthModal({mode,setMode,lang,t,setUser,errorText,site,navigate})
  <button className="gold-button full" disabled={busy}>{busy?<LoaderCircle className="spin" size={17}/>:<>{mode==="login"?t.login:t.submit}<ArrowRight size={17}/></>}</button></form>
  {mode==="register"&&<p className="small-note">{site.realmAccounts?t.gameAccountVerify:t.portalAccount}</p>}
  <p className="auth-switch">{mode==="login"?t.noAccount:t.have} <button onClick={()=>setMode(mode==="login"?"register":"login")}>{mode==="login"?t.register:t.login}</button></p>
- {mode==="login"&&<div className="auth-links"><button className="quiet-link" onClick={()=>setMode("forgot")}>{t.forgotPassword}</button><button className="quiet-link" onClick={()=>setMode("resend")}>{t.resend}</button></div>}</>}
+ {mode==="login"&&<div className="auth-links"><button className="quiet-link" onClick={()=>setMode("forgot")}>{t.forgotPassword}</button>{site.requireEmailVerification!==false&&<button className="quiet-link" onClick={()=>setMode("resend")}>{t.resend}</button>}</div>}</>}
  </Modal>;
 }
 
