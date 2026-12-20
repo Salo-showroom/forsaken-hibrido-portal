@@ -25,7 +25,7 @@ export function AuthModal({mode,setMode,lang,t,setUser,errorText,site,navigate})
  {mode==="register"&&site.realmAccounts!==false&&<label className="small-note"><input type="checkbox" name="existingGameAccount" checked={isLegacy} onChange={e=>setIsLegacy(e.target.checked)}/> {t.existingGameAccount}</label>}
  {mode==="register"&&site.realmAccounts!==false&&site.requireEmailVerification===false&&!isLegacy&&<>
   <Field label={t.gameUsername} name="gameName" autoComplete="username" minLength={4} maxLength={10} pattern={"[a-z0-9_\\x2d]{4,10}"} required hint={t.gameUsernameHint}/>
-  <Field label={t.gamePassword} name="gamePassword" type="password" minLength={8} maxLength={10} pattern={"[a-z0-9_\\x2d]{8,10}"} autoComplete="new-password" required hint={t.gamePasswordHint}/>
+  <Field label={t.gamePassword} name="gamePassword" type="password" minLength={8} maxLength={16} pattern={"[A-Za-z0-9_\\x2d]{8,16}"} autoComplete="new-password" required hint={t.gamePasswordHint}/>
  </>}
  {error&&<p className="error-message" role="alert">{error}</p>}
  <button className="gold-button full" disabled={busy}>{busy?<LoaderCircle className="spin" size={17}/>:<>{mode==="login"?t.login:t.submit}<ArrowRight size={17}/></>}</button></form>
@@ -55,7 +55,7 @@ export function Verify({t,errorText,setAuth,site,user,setUser}){
  </div></>:<form className="stack-form" onSubmit={verify}>
  {gameCredentials?<><p>{t.gameAccountVerify}</p>
  {!(kind==="realm"&&user?.gameName)&&<Field label={t.gameUsername} name="gameName" autoComplete="username" minLength={4} maxLength={10} pattern={"[a-z0-9_\\x2d]{4,10}"} required={kind!=="realm"} hint={kind==="realm"?t.gameUsernameInvite:t.gameUsernameHint}/>}
- <Field label={t.gamePassword} name="gamePassword" type="password" minLength={8} maxLength={10} pattern={"[a-z0-9_\\x2d]{8,10}"} autoComplete="new-password" required hint={t.gamePasswordHint}/></>:<p>{t.verifyText}</p>}
+ <Field label={t.gamePassword} name="gamePassword" type="password" minLength={8} maxLength={16} pattern={"[A-Za-z0-9_\\x2d]{8,16}"} autoComplete="new-password" required hint={t.gamePasswordHint}/></>:<p>{t.verifyText}</p>}
  {error&&<p className="error-message" role="alert">{error}</p>}
  <button className="gold-button" disabled={state==="busy"}>{state==="busy"?t.loading:t.submit}</button></form>}
  </div></section>;
@@ -114,7 +114,7 @@ export function Account({user,setUser,t,lang,site,setAuth,notify,errorText,catal
  {site.realmAccounts&&user.role==="player"?<div className="info-card"><h2>{t.gameAccount}</h2>{user.gameName&&<p>{t.gameLogin} <strong>{user.gameName}</strong></p>}
  {user.pendingApproval?<p>{t.gameApproval}</p>:site.requireEmailVerification===false?<form className="stack-form" onSubmit={createGameDirect} style={{marginTop:10}}>
   {!user.gameName&&<Field label={t.gameUsername} name="gameName" autoComplete="username" minLength={4} maxLength={10} pattern={"[a-z0-9_\\x2d]{4,10}"} required hint={t.gameUsernameHint}/>}
-  <Field label={user.gameName?(lang==="es"?"Cambiar contraseña del juego":"Change game password"):t.gamePassword} name="gamePassword" type="password" minLength={8} maxLength={10} pattern={"[a-z0-9_\\x2d]{8,10}"} autoComplete="new-password" required hint={t.gamePasswordHint}/>
+  <Field label={user.gameName?(lang==="es"?"Cambiar contraseña del juego":"Change game password"):t.gamePassword} name="gamePassword" type="password" minLength={8} maxLength={16} pattern={"[A-Za-z0-9_\\x2d]{8,16}"} autoComplete="new-password" required hint={t.gamePasswordHint}/>
   <button className="gold-button" disabled={savingGame}>{savingGame?t.loading:(user.gameName?(lang==="es"?"Actualizar clave del juego":"Update game password"):(lang==="es"?"Crear cuenta del juego ahora":"Create game account now"))}</button>
  </form>:<button className="outline-button" onClick={invite} disabled={sending}>{sending?t.loading:t.gameInvite}</button>}</div>:!site.realmAccounts&&<p className="notice">{t.portalAccount}</p>}
  {!site.firebaseMode&&!site.staticMode&&<form className="info-card stack-form" onSubmit={changeEmail} style={{marginTop:20}}>

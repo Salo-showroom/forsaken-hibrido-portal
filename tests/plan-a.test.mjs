@@ -463,7 +463,7 @@ test("Direct registration without email verification passes real email to realm 
     email: "RealPlayer@Example.Com",
     password: "PortalPassword123!",
     gameName: "direct01",
-    gamePassword: "gamepass12"
+    gamePassword: "GamePass123456"
   }, {
     Origin: "https://salo-showroom.github.io",
     "Sec-Fetch-Site": "cross-site"

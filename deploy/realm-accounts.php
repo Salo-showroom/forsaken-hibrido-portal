@@ -50,7 +50,7 @@ if ($in['action'] === 'lookup') {
 if ($in['action'] !== 'activate' || !isset($in['ref'], $in['request'], $in['password'], $in['legacyId'])
     || !is_string($in['ref']) || !preg_match('/^[a-f0-9]{64}$/D', $in['ref'])
     || !is_string($in['request']) || !preg_match('/^[a-f0-9]{64}$/D', $in['request'])
-    || !is_string($in['password']) || !preg_match('/^[a-z0-9_-]{8,10}$/D', $in['password'])
+    || !is_string($in['password']) || !preg_match('/^[A-Za-z0-9_-]{8,16}$/D', $in['password'])
     || !is_int($in['legacyId']) || $in['legacyId'] < 0) fail('REALM_UNAVAILABLE');
 
 $lock = $db->query("SELECT GET_LOCK('fw_portal_accounts',5)");

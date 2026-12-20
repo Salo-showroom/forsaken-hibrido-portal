@@ -2,7 +2,7 @@ import {spawn} from "node:child_process";
 import {join, isAbsolute} from "node:path";
 
 export const gameName = /^[a-z0-9_-]{4,10}$/;
-export const gamePassword = /^[a-z0-9_-]{8,10}$/;
+export const gamePassword = /^[A-Za-z0-9_-]{8,16}$/;
 
 /**
  * Phase 1 / Phase 2 Soul Leaves delivery bridge.
@@ -19,18 +19,37 @@ export function createLeavesDeliverer(root, config = process.env.FW_GAME_DB_CONF
 }
 
 export function createRealmConnector(root, config = process.env.FW_GAME_DB_CONFIG) {
-  if (!config) return null;
-  if (!isAbsolute(config)) throw Error("FW_GAME_DB_CONFIG must be an absolute path");
+  const vmBridge = process.env.FW_VM_REALM_BRIDGE === "true";
+  if (!config && !vmBridge) return null;
+  if (config && !vmBridge && !isAbsolute(config)) throw Error("FW_GAME_DB_CONFIG must be an absolute path");
+  const sshKey = process.env.FW_VM_SSH_KEY || "H:\\FORSAKEN_HIBRIDO\\Servidor\\llaves\\fw-server-key";
+  const knownHosts = process.env.FW_VM_KNOWN_HOSTS || "H:\\FORSAKEN_HIBRIDO\\Servidor\\llaves\\hybrid-known-hosts";
+  const vmHost = process.env.FW_VM_HOST || "127.0.0.1";
+  const vmPort = process.env.FW_VM_PORT || "23323";
   return input => new Promise((resolve, reject) => {
-    const request = spawn("php", [join(root, "deploy", "realm-accounts.php"), config], {
-      shell: false, stdio: ["pipe", "pipe", "ignore"], env: {PATH: process.env.PATH},
+    const cmd = vmBridge ? "ssh" : "php";
+    const args = vmBridge
+      ? [
+          "-i", sshKey,
+          "-o", "BatchMode=yes",
+          "-o", "ConnectTimeout=5",
+          "-o", "StrictHostKeyChecking=yes",
+          "-o", `UserKnownHostsFile=${knownHosts}`,
+          "-p", String(vmPort),
+          `root@${vmHost}`,
+          "php /root/fw-portal-accounts.php"
+        ]
+      : [join(root, "deploy", "realm-accounts.php"), config];
+    const request = spawn(cmd, args, {
+      shell: false, stdio: ["pipe", "pipe", "ignore"],
+      env: vmBridge ? process.env : { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT },
     });
     let result = "";
     const stop = setTimeout(() => request.kill(), 12000);
     request.stdin.on("error", () => request.kill());
     request.stdout.on("data", data => {
       result += data.toString("utf8");
-      if (result.length > 1024) request.kill();
+      if (result.length > 2048) request.kill();
     });
     request.once("error", () => {
       clearTimeout(stop);
@@ -39,7 +58,7 @@ export function createRealmConnector(root, config = process.env.FW_GAME_DB_CONFI
     request.once("close", code => {
       clearTimeout(stop);
       try {
-        const reply = JSON.parse(result);
+        const reply = JSON.parse(result.trim());
         if (code === 0 && Number.isSafeInteger(reply.id) && reply.id > 0 && gameName.test(reply.name)) {
           return resolve(reply);
         }
