@@ -186,15 +186,9 @@ export function isFirebasePortalHost() {
   return typeof location !== "undefined" && location.hostname.endsWith(".github.io");
 }
 
-export function handlesFirebaseRoute(path) {
-  return isFirebasePortalHost() && (
-    path === "/me" ||
-    path === "/auth/register" ||
-    path === "/auth/login" ||
-    path === "/auth/logout" ||
-    path === "/auth/request-reset" ||
-    path === "/builds"
-  );
+export function handlesFirebaseRoute() {
+  // All auth and account operations go directly to the live game portal backend.
+  return false;
 }
 
 export async function firebaseApi(path, data, method = data ? "POST" : "GET") {

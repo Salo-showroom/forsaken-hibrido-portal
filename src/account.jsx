@@ -3,8 +3,8 @@ import {Mail,ArrowRight,CheckCircle2,LoaderCircle,LogOut,ShieldCheck,Sparkles,Tr
 import {api,Modal,Field,PageHeading} from "./shared";
 
 export function AuthModal({mode,setMode,lang,t,setUser,errorText,site,navigate}){
- const [busy,setBusy]=useState(false),[error,setError]=useState(""),[success,setSuccess]=useState(false);
- useEffect(()=>{setError("");setSuccess(false);},[mode]);
+ const [busy,setBusy]=useState(false),[error,setError]=useState(""),[success,setSuccess]=useState(false),[isLegacy,setIsLegacy]=useState(false);
+ useEffect(()=>{setError("");setSuccess(false);setIsLegacy(false);},[mode]);
  const submit=async e=>{
   e.preventDefault();setBusy(true);setError("");
   const data=Object.fromEntries(new FormData(e.currentTarget));
@@ -22,10 +22,14 @@ export function AuthModal({mode,setMode,lang,t,setUser,errorText,site,navigate})
  {mode==="register"&&<Field label={t.username} name="username" autoComplete="username" required minLength={4} maxLength={20} pattern="[A-Za-z0-9_]+" hint={t.usernameHint}/>}
  <Field label={mode==="login"?(lang==="es"?"Correo o usuario":"Email or username"):t.email} name={mode==="login"?"login":"email"} type={mode==="login"?"text":"email"} required autoComplete="username"/>
  {mode!=="resend"&&mode!=="forgot"&&<Field label={t.password} name="password" type="password" autoComplete={mode==="register"?"new-password":"current-password"} minLength={mode==="register"?10:undefined} maxLength={128} required hint={mode==="register"?t.passwordHint:null}/>}
- {mode==="register"&&site.realmAccounts&&<label className="small-note"><input type="checkbox" name="existingGameAccount"/> {t.existingGameAccount}</label>}
+ {mode==="register"&&site.realmAccounts!==false&&<label className="small-note"><input type="checkbox" name="existingGameAccount" checked={isLegacy} onChange={e=>setIsLegacy(e.target.checked)}/> {t.existingGameAccount}</label>}
+ {mode==="register"&&site.realmAccounts!==false&&site.requireEmailVerification===false&&!isLegacy&&<>
+  <Field label={t.gameUsername} name="gameName" autoComplete="username" minLength={4} maxLength={10} pattern={"[a-z0-9_\\x2d]{4,10}"} required hint={t.gameUsernameHint}/>
+  <Field label={t.gamePassword} name="gamePassword" type="password" minLength={8} maxLength={10} pattern={"[a-z0-9_\\x2d]{8,10}"} autoComplete="new-password" required hint={t.gamePasswordHint}/>
+ </>}
  {error&&<p className="error-message" role="alert">{error}</p>}
  <button className="gold-button full" disabled={busy}>{busy?<LoaderCircle className="spin" size={17}/>:<>{mode==="login"?t.login:t.submit}<ArrowRight size={17}/></>}</button></form>
- {mode==="register"&&<p className="small-note">{site.realmAccounts?t.gameAccountVerify:t.portalAccount}</p>}
+ {mode==="register"&&<p className="small-note">{site.realmAccounts!==false?(site.requireEmailVerification===false?(lang==="es"?"Tu cuenta y tu correo se grabarán directo en el servidor, sin verificación de correo, listos para entrar al juego.":"Your account and email will be saved directly to the server with no email verification, ready to log in immediately."):t.gameAccountVerify):t.portalAccount}</p>}
  <p className="auth-switch">{mode==="login"?t.noAccount:t.have} <button onClick={()=>setMode(mode==="login"?"register":"login")}>{mode==="login"?t.register:t.login}</button></p>
  {mode==="login"&&<div className="auth-links"><button className="quiet-link" onClick={()=>setMode("forgot")}>{t.forgotPassword}</button>{site.requireEmailVerification!==false&&<button className="quiet-link" onClick={()=>setMode("resend")}>{t.resend}</button>}</div>}</>}
  </Modal>;
@@ -76,12 +80,19 @@ export function ResetPassword({t,errorText,setAuth}){
  </div></section>;
 }
 
-export function Account({user,t,lang,site,setAuth,notify,errorText,catalog}){
- const [builds,setBuilds]=useState([]),[sending,setSending]=useState(false),[changingEmail,setChangingEmail]=useState(false);
+export function Account({user,setUser,t,lang,site,setAuth,notify,errorText,catalog}){
+ const [builds,setBuilds]=useState([]),[sending,setSending]=useState(false),[changingEmail,setChangingEmail]=useState(false),[savingGame,setSavingGame]=useState(false);
  const load=()=>api("/builds").then(r=>setBuilds(r.builds)).catch(err=>notify(errorText(err)));
  useEffect(()=>{if(user)load();},[user]);
  if(!user)return <section className="inner-page section-wrap centered"><h1>{t.account}</h1><button className="gold-button" onClick={()=>setAuth("login")}>{t.login}</button></section>;
  const invite=async()=>{setSending(true);try{await api("/auth/realm-invite",{language:lang});notify(site.mailMode==="local"?t.mailLocal:t.mailSent);}catch(err){notify(errorText(err));}finally{setSending(false);}};
+ const createGameDirect=async e=>{
+  e.preventDefault();setSavingGame(true);
+  const form=e.currentTarget;
+  const data=Object.fromEntries(new FormData(form));
+  try{const r=await api("/account/game",data);if(r.user&&setUser)setUser(r.user);form.reset();notify(t.gameAccountReady+": "+r.gameName);}
+  catch(err){notify(errorText(err));}finally{setSavingGame(false);}
+ };
  const changeEmail=async e=>{
   e.preventDefault();setChangingEmail(true);
   const form=e.currentTarget;
@@ -101,7 +112,11 @@ export function Account({user,t,lang,site,setAuth,notify,errorText,catalog}){
   <a className="outline-button" href="#recharge"><QrCode size={16}/>{t.rechargeTitle}</a>
  </div>
  {site.realmAccounts&&user.role==="player"?<div className="info-card"><h2>{t.gameAccount}</h2>{user.gameName&&<p>{t.gameLogin} <strong>{user.gameName}</strong></p>}
- {user.pendingApproval?<p>{t.gameApproval}</p>:<button className="outline-button" onClick={invite} disabled={sending}>{sending?t.loading:t.gameInvite}</button>}</div>:!site.realmAccounts&&<p className="notice">{t.portalAccount}</p>}
+ {user.pendingApproval?<p>{t.gameApproval}</p>:site.requireEmailVerification===false?<form className="stack-form" onSubmit={createGameDirect} style={{marginTop:10}}>
+  {!user.gameName&&<Field label={t.gameUsername} name="gameName" autoComplete="username" minLength={4} maxLength={10} pattern={"[a-z0-9_\\x2d]{4,10}"} required hint={t.gameUsernameHint}/>}
+  <Field label={user.gameName?(lang==="es"?"Cambiar contraseña del juego":"Change game password"):t.gamePassword} name="gamePassword" type="password" minLength={8} maxLength={10} pattern={"[a-z0-9_\\x2d]{8,10}"} autoComplete="new-password" required hint={t.gamePasswordHint}/>
+  <button className="gold-button" disabled={savingGame}>{savingGame?t.loading:(user.gameName?(lang==="es"?"Actualizar clave del juego":"Update game password"):(lang==="es"?"Crear cuenta del juego ahora":"Create game account now"))}</button>
+ </form>:<button className="outline-button" onClick={invite} disabled={sending}>{sending?t.loading:t.gameInvite}</button>}</div>:!site.realmAccounts&&<p className="notice">{t.portalAccount}</p>}
  {!site.firebaseMode&&!site.staticMode&&<form className="info-card stack-form" onSubmit={changeEmail} style={{marginTop:20}}>
   <h3>{t.changeEmailTitle}</h3>
   <p className="small-note">{t.changeEmailHint}</p>

@@ -27,7 +27,7 @@ function output_account($id, $name) {
 }
 
 $config = @parse_ini_file($argv[1], false, INI_SCANNER_RAW);
-$in = json_decode(stream_get_contents(STDIN, 1024), true);
+$in = json_decode(stream_get_contents(STDIN, 2048), true);
 if (!$config || !isset($config['user'], $config['password'], $config['database']) || !is_array($in)) {
     fail('REALM_UNAVAILABLE');
 }
@@ -63,11 +63,17 @@ $q->bind_result($linked, $last_request, $linked_name);
 $already_linked = $q->fetch();
 $q->close();
 
+$rawEmail = isset($in['email']) && is_string($in['email']) ? strtolower(trim($in['email'])) : '';
+$validEmail = ($rawEmail !== '' && filter_var($rawEmail, FILTER_VALIDATE_EMAIL)) ? substr($rawEmail, 0, 64) : '';
 $verifier = '0x' . md5($login . $in['password']);
 if ($already_linked) {
     if ($linked_name !== $login) fail('REALM_ACCOUNT_LINKED');
     if ($last_request !== $in['request']) {
-        statement($db, 'UPDATE users SET passwd=?,passwd2=? WHERE ID=?', 'ssi', $verifier, $verifier, $linked)->close();
+        if ($validEmail !== '') {
+            statement($db, 'UPDATE users SET passwd=?,passwd2=?,email=? WHERE ID=?', 'sssi', $verifier, $verifier, $validEmail, $linked)->close();
+        } else {
+            statement($db, 'UPDATE users SET passwd=?,passwd2=? WHERE ID=?', 'ssi', $verifier, $verifier, $linked)->close();
+        }
         statement($db, 'UPDATE fw_portal_identity SET last_request=? WHERE web_ref=?', 'ss', $in['request'], $in['ref'])->close();
     }
     if (!$db->commit()) fail('REALM_UNAVAILABLE');
@@ -86,13 +92,17 @@ if ($in['legacyId'] > 0) {
     $claimed = $q->fetch();
     $q->close();
     if ($claimed) fail('REALM_ACCOUNT_LINKED');
-    statement($db, 'UPDATE users SET passwd=?,passwd2=? WHERE ID=?', 'ssi', $verifier, $verifier, $game_id)->close();
+    if ($validEmail !== '') {
+        statement($db, 'UPDATE users SET passwd=?,passwd2=?,email=? WHERE ID=?', 'sssi', $verifier, $verifier, $validEmail, $game_id)->close();
+    } else {
+        statement($db, 'UPDATE users SET passwd=?,passwd2=? WHERE ID=?', 'ssi', $verifier, $verifier, $game_id)->close();
+    }
 } else {
     if ($exists) fail('REALM_NAME_TAKEN');
-    // adduser allocates the realm's numeric ID. The real address stays in the portal.
-    $placeholder = $login . '@example.invalid';
+    $dbEmail = $validEmail !== '' ? $validEmail : ($login . '@example.invalid');
+    $procEmail = substr($dbEmail, 0, 32);
     $q = statement($db, "CALL adduser(?,?,'0','0','0','0',?,'0','0','0','0','0','0','0','','',?)",
-        'ssss', $login, $verifier, $placeholder, $verifier);
+        'ssss', $login, $verifier, $procEmail, $verifier);
     $q->close();
     while ($db->more_results()) {
         if (!$db->next_result()) fail('REALM_UNAVAILABLE');
@@ -103,6 +113,7 @@ if ($in['legacyId'] > 0) {
     $exists = $q->fetch();
     $q->close();
     if (!$exists) fail('REALM_UNAVAILABLE');
+    statement($db, 'UPDATE users SET email=? WHERE ID=?', 'si', $dbEmail, $game_id)->close();
 }
 
 statement($db, 'INSERT INTO fw_portal_identity(web_ref,game_id,last_request) VALUES(?,?,?)',

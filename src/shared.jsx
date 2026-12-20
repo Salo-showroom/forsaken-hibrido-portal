@@ -3,38 +3,79 @@ import {Swords,X,ArrowUpRight} from "lucide-react";
 import {handlesFirebaseRoute,firebaseApi} from "./firebase-portal";
 const BASE=(import.meta.env.BASE_URL||"/").replace(/\/?$/,"/");
 export const asset=p=>{if(!p)return p;const s=String(p);return /^(https?:|data:|blob:|#)/.test(s)?s:BASE+s.replace(/^\/+/,"");};
+const LIVE_ENDPOINT_API="https://api.github.com/repos/Salo-showroom/forsaken-hibrido-portal/contents/endpoint.json?ref=live-config";
+const LIVE_ENDPOINT_RAW="https://raw.githubusercontent.com/Salo-showroom/forsaken-hibrido-portal/live-config/endpoint.json";
 let runtimeApiBase=(import.meta.env.VITE_API_BASE||"").replace(/\/+$/,"");
 let configPromise=null;
+function parseEndpointBase(cfg){
+ return String(cfg?.portalUrl||cfg?.apiBase||"").trim().replace(/\/+$/,"");
+}
+async function fetchLiveEndpointFromGitHub(){
+ try{
+  const r=await fetch(LIVE_ENDPOINT_API,{cache:"no-store"});
+  if(r.ok){
+   const meta=await r.json();
+   if(typeof meta?.content==="string"){
+    const decoded=JSON.parse(atob(meta.content.replace(/\s+/g,"")));
+    const u=parseEndpointBase(decoded);
+    if(/^https?:\/\//.test(u))return u;
+   }
+  }
+ }catch{}
+ try{
+  const r=await fetch(LIVE_ENDPOINT_RAW+"?t="+Date.now(),{cache:"no-store"});
+  if(r.ok){
+   const u=parseEndpointBase(await r.json());
+   if(/^https?:\/\//.test(u))return u;
+  }
+ }catch{}
+ return "";
+}
 async function resolveApiBase(){
  if(runtimeApiBase)return runtimeApiBase;
  if(typeof location==="undefined"||!location.hostname.endsWith(".github.io"))return "";
  if(!configPromise){
-  configPromise=fetch(asset("site-config.json"),{cache:"no-cache"})
-   .then(r=>r.ok?r.json():{})
-   .then(cfg=>{runtimeApiBase=String(cfg?.apiBase||"").replace(/\/+$/,"");return runtimeApiBase;})
-   .catch(()=>"");
+  configPromise=(async()=>{
+   let found=await fetchLiveEndpointFromGitHub();
+   if(!found){
+    found=await fetch(asset("site-config.json"),{cache:"no-cache"})
+     .then(r=>r.ok?r.json():{})
+     .then(parseEndpointBase)
+     .catch(()=>"");
+   }
+   runtimeApiBase=found;
+   if(!found)configPromise=null;
+   return found;
+  })();
  }
  return configPromise;
 }
 export const apiUrl=path=>runtimeApiBase+"/api"+path;
 export async function api(path,data,method=data?"POST":"GET"){
  if(handlesFirebaseRoute(path))return await firebaseApi(path,data,method);
+ const isGithub=typeof location!=="undefined"&&location.hostname.endsWith(".github.io");
  const base=await resolveApiBase();
+ if(isGithub&&!base)throw Error("BACKEND_OFFLINE");
  const headers=data?{"Content-Type":"application/json"}:{};
  if(base){const tok=localStorage.getItem("fw-session-token");if(tok)headers["Authorization"]="Bearer "+tok;}
+ const isMutation=!!data||method!=="GET";
+ const timeoutMs=isMutation?15000:5000;
  const ctrl=base?new AbortController():null;
- const timer=ctrl?setTimeout(()=>ctrl.abort(),3500):null;
+ const timer=ctrl?setTimeout(()=>ctrl.abort(),timeoutMs):null;
  try{
   const response=await fetch(base+"/api"+path,{method,headers,body:data?JSON.stringify(data):undefined,credentials:base?"include":"same-origin",signal:ctrl?.signal});
   const ct=response.headers.get("content-type")||"";
-  if(!ct.includes("application/json"))throw Error("STATIC_MODE");
+  if(!ct.includes("application/json"))throw Error(base?"BACKEND_OFFLINE":"STATIC_MODE");
   const result=await response.json();
   if(!response.ok)throw Error(result.error||"NETWORK");
   if(result?.sessionToken)localStorage.setItem("fw-session-token",result.sessionToken);
   if(path==="/auth/logout")localStorage.removeItem("fw-session-token");
   return result;
  }catch(err){
-  if(err?.name==="AbortError")throw Error("STATIC_MODE");
+  if(base&&(err?.name==="AbortError"||err instanceof TypeError)){
+   runtimeApiBase="";configPromise=null;
+   throw Error("BACKEND_OFFLINE");
+  }
   throw err;
  }finally{if(timer)clearTimeout(timer);}
 }

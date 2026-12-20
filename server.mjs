@@ -1,8 +1,9 @@
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { resolve, dirname, extname, join } from "node:path";
+import { createReadStream } from "node:fs";
+import { readFile, mkdir, writeFile, stat } from "node:fs/promises";
+import { resolve, dirname, extname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import net from "node:net";
 import nodemailer from "nodemailer";
@@ -42,6 +43,7 @@ const initialContent = {
 
 export async function createPortal(options = {}) {
   const dataDir = resolve(options.dataDir || process.env.DATA_DIR || join(ROOT, "data"));
+  const updatesDir = resolve(options.updatesDir || process.env.UPDATES_DIR || join(ROOT, "updates"));
   await mkdir(dataDir, { recursive: true });
   const db = new DatabaseSync(join(dataDir, "portal.sqlite"));
   db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;");
@@ -102,7 +104,7 @@ export async function createPortal(options = {}) {
   if (production && (!secure || !db.prepare("SELECT 1 FROM users WHERE role='admin' LIMIT 1").get())) {
     throw Error("Initialize the administrator locally, then configure the public HTTPS origin");
   }
-  const allowRegistration = req => local(req) || (mailMode === "smtp" && secure && (!!realm || allowPortalOnlyReg));
+  const allowRegistration = req => local(req) || (!requireEmailVerification && (!!realm || allowPortalOnlyReg)) || (mailMode === "smtp" && secure && (!!realm || allowPortalOnlyReg));
   const gameProfile = id => db.prepare("SELECT * FROM game_profiles WHERE user_id=?").get(id);
   const activeGameClaims = new Set();
   if (!["smtp", "local"].includes(mailMode)) throw Error("MAIL_MODE must be smtp or local");
@@ -183,7 +185,8 @@ export async function createPortal(options = {}) {
     if (typeof value !== "string" || value.length < 10 || value.length > 128) fail("PASSWORD_LENGTH");
   };
   const loopback = req => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
-  const local = req => !production && ["localhost","127.0.0.1","[::1]"].includes(new URL(origin).hostname) && loopback(req);
+  const proxied = req => Boolean(req.headers["cf-connecting-ip"] || req.headers["cf-ray"] || req.headers["x-forwarded-for"]);
+  const local = req => !production && ["localhost","127.0.0.1","[::1]"].includes(new URL(origin).hostname) && loopback(req) && !proxied(req);
   const getClientIp = req => {
     if (trustLoopbackProxy && loopback(req)) {
       const cf = req.headers["cf-connecting-ip"];
@@ -323,14 +326,27 @@ export async function createPortal(options = {}) {
         requirePassword(input.password);
         if (db.prepare("SELECT id FROM users WHERE username=? OR email=?").get(username, email)) fail("ACCOUNT_EXISTS", 409);
         if (!requireEmailVerification) {
+          const legacy = !!realm && input.existingGameAccount === true;
+          let linked = null;
+          let webRef = null;
+          if (realm && !legacy) {
+            const gName = String(input.gameName || "").trim().toLowerCase();
+            const gPass = String(input.gamePassword || "");
+            if (!gameName.test(gName)) fail("GAME_USERNAME");
+            if (!gamePassword.test(gPass)) fail("GAME_PASSWORD");
+            webRef = token();
+            linked = await realmAction({ action: "activate", ref: webRef, request: token(), name: gName, password: gPass, email, legacyId: 0 });
+          }
           let id;
           db.exec("BEGIN IMMEDIATE");
           try {
             id = db.prepare("INSERT INTO users(username,email,password,verified,created_at,vote_ref) VALUES(?,?,?,1,?,?)")
               .run(username, email, passwordHash(input.password), Date.now(), generateVoteRef()).lastInsertRowid;
-            const legacy = !!realm && input.existingGameAccount === true;
-            if (realm) db.prepare("INSERT INTO game_profiles(user_id,web_ref,legacy) VALUES(?,?,?)").run(id, token(), +legacy);
-            enqueueDriveEvent(db, "account_created", { userId: Number(id), username, gameName: "", email, status: "active" });
+            if (realm) {
+              db.prepare("INSERT INTO game_profiles(user_id,web_ref,legacy,game_id,game_name) VALUES(?,?,?,?,?)")
+                .run(id, webRef || token(), +legacy, linked?.id ?? null, linked?.name ?? null);
+            }
+            enqueueDriveEvent(db, "account_created", { userId: Number(id), username, gameName: linked?.name || "", email, status: "active" });
             db.exec("COMMIT");
           } catch (error) { db.exec("ROLLBACK"); throw error; }
           triggerDriveSync();
@@ -339,7 +355,7 @@ export async function createPortal(options = {}) {
           db.prepare("DELETE FROM sessions WHERE expires<?").run(Date.now());
           db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash(sessVal), created.id, Date.now() + 604800000);
           sessionCookie(res, sessVal, 604800, req);
-          return json(res, 201, { ok: true, autoVerified: true, mailMode, user: publicUser(created), ...(isAllowedCors ? { sessionToken: sessVal } : {}) });
+          return json(res, 201, { ok: true, autoVerified: true, mailMode, gameName: linked?.name || null, user: publicUser(created), ...(isAllowedCors ? { sessionToken: sessVal } : {}) });
         }
         const id = db.prepare("INSERT INTO users(username,email,password,created_at,vote_ref) VALUES(?,?,?,?,?)")
           .run(username, email, passwordHash(input.password), Date.now(), generateVoteRef()).lastInsertRowid;
@@ -405,7 +421,7 @@ export async function createPortal(options = {}) {
             if (typeof input.gamePassword !== "string" || !gamePassword.test(input.gamePassword)) fail("GAME_PASSWORD");
             if (passwordMatches(input.gamePassword, owner.password)) fail("GAME_PASSWORD_REUSED");
             linked = await realmAction({action:"activate", ref:game.web_ref, request:found.hash, name,
-              password:input.gamePassword, legacyId:game.approved_id || 0});
+              password:input.gamePassword, email:owner.email, legacyId:game.approved_id || 0});
           }
           db.exec("BEGIN IMMEDIATE");
           try {
@@ -471,6 +487,29 @@ export async function createPortal(options = {}) {
         const found = db.prepare("SELECT * FROM users WHERE email=? AND verified=0").get(String(input.email || "").trim().toLowerCase());
         if (found) await sendToken(found, gameProfile(found.id)?.legacy ? "verify-legacy" : "verify", input.language);
         return json(res, 200, { ok: true, mailMode });
+      }
+      if (path === "/api/account/game" && method === "POST") {
+        limit(req, "realm-direct", 10);
+        if (!realm) fail("REGISTRATION_UNAVAILABLE", 503);
+        if (!user || user.role !== "player" || !user.verified) fail("LOGIN_REQUIRED", 401);
+        const input = await body(req);
+        if (activeGameClaims.has(user.id)) fail("REALM_IN_PROGRESS", 409);
+        activeGameClaims.add(user.id);
+        try {
+          db.prepare("INSERT OR IGNORE INTO game_profiles(user_id,web_ref) VALUES(?,?)").run(user.id, token());
+          const game = gameProfile(user.id);
+          if (game.legacy && !game.approved_id) fail("REALM_APPROVAL_REQUIRED", 409);
+          const name = game.game_name || game.approved_name || String(input.gameName || "").trim().toLowerCase();
+          const gPass = String(input.gamePassword || "");
+          if (!gameName.test(name)) fail("GAME_USERNAME");
+          if (!gamePassword.test(gPass)) fail("GAME_PASSWORD");
+          const linked = await realmAction({ action: "activate", ref: game.web_ref, request: token(), name, password: gPass, email: user.email, legacyId: game.approved_id || 0 });
+          db.prepare("UPDATE game_profiles SET game_id=?,game_name=? WHERE user_id=?").run(linked.id, linked.name, user.id);
+          const updated = db.prepare("SELECT * FROM users WHERE id=?").get(user.id);
+          return json(res, 200, { ok: true, gameName: linked.name, user: publicUser(updated) });
+        } finally {
+          activeGameClaims.delete(user.id);
+        }
       }
       if (path === "/api/auth/realm-invite" && method === "POST") {
         limit(req, "realm-mail", 5);
@@ -742,6 +781,33 @@ export async function createPortal(options = {}) {
           db.prepare("DELETE FROM builds WHERE id=? AND user_id=?").run(Number(input.id),user.id);
           return json(res, 200, { ok: true });
         }
+      }
+      if (path === "/updates/manifest.json" && ["GET", "HEAD"].includes(method)) {
+        const manifestFile = join(updatesDir, "manifest.json");
+        const bytes = await readFile(manifestFile).catch(() => null);
+        if (!bytes) return json(res, 404, { error: "UPDATES_NOT_PUBLISHED" });
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Content-Length": bytes.length, "Cache-Control": "no-store" });
+        return res.end(method === "HEAD" ? undefined : bytes);
+      }
+      if (path.startsWith("/updates/files/") && ["GET", "HEAD"].includes(method)) {
+        let rel;
+        try { rel = decodeURIComponent(path.slice("/updates/files/".length)); } catch { fail("NOT_FOUND", 404); }
+        if (!rel || rel.includes("\0") || rel.includes("\\")) fail("NOT_FOUND", 404);
+        const filesRoot = resolve(updatesDir, "files");
+        const target = resolve(filesRoot, rel);
+        if (!target.startsWith(filesRoot + sep)) fail("NOT_FOUND", 404);
+        const st = await stat(target).catch(() => null);
+        if (!st || !st.isFile()) return json(res, 404, { error: "NOT_FOUND" });
+        res.writeHead(200, {
+          "Content-Type": mime[extname(target).toLowerCase()] || "application/octet-stream",
+          "Content-Length": st.size,
+          "Cache-Control": "no-cache"
+        });
+        if (method === "HEAD") return res.end();
+        const stream = createReadStream(target);
+        stream.on("error", () => { if (!res.destroyed) res.destroy(); });
+        stream.pipe(res);
+        return;
       }
       if (path.startsWith("/api/")) fail("NOT_FOUND", 404);
       if (!["GET","HEAD"].includes(method)) fail("METHOD_NOT_ALLOWED", 405);

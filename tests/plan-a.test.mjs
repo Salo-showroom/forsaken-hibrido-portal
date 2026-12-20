@@ -440,3 +440,49 @@ test("Fix Pass: Drive rejects HTTP 200 {ok:false}, concurrent vote postbacks cre
   assert.equal(poll2.data.credited, 0);
   assert.equal(app.db.prepare("SELECT leaves_delivered_total FROM users WHERE id=?").get(uRow.id).leaves_delivered_total, 115);
 });
+
+test("Direct registration without email verification passes real email to realm and issues CORS sessionToken", async t => {
+  const realmCalls = [];
+  const realm = async payload => {
+    realmCalls.push(payload);
+    return { id: 4096, name: payload.name };
+  };
+  const { call, app } = await start(t, {
+    realm,
+    requireEmailVerification: false,
+    allowPortalOnlyReg: true,
+    corsOrigins: ["https://salo-showroom.github.io"]
+  });
+  const pub = await call("/public");
+  assert.equal(pub.status, 200);
+  assert.equal(pub.data.registration, true);
+  assert.equal(pub.data.requireEmailVerification, false);
+
+  const reg = await call("/auth/register", {
+    username: "DirectUser",
+    email: "RealPlayer@Example.Com",
+    password: "PortalPassword123!",
+    gameName: "direct01",
+    gamePassword: "gamepass12"
+  }, {
+    Origin: "https://salo-showroom.github.io",
+    "Sec-Fetch-Site": "cross-site"
+  });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.data.autoVerified, true);
+  assert.equal(reg.data.gameName, "direct01");
+  assert.match(reg.data.sessionToken, /^[a-f0-9]{64}$/);
+  assert.equal(reg.headers.get("access-control-allow-origin"), "https://salo-showroom.github.io");
+  assert.equal(realmCalls.length, 1);
+  assert.equal(realmCalls[0].action, "activate");
+  assert.equal(realmCalls[0].name, "direct01");
+  assert.equal(realmCalls[0].email, "realplayer@example.com");
+
+  const me = await call("/me", null, {
+    Origin: "https://salo-showroom.github.io",
+    Authorization: "Bearer " + reg.data.sessionToken
+  }, "GET");
+  assert.equal(me.status, 200);
+  assert.equal(me.data.user.gameName, "direct01");
+  assert.equal(app.db.prepare("SELECT email, verified FROM users WHERE username='DirectUser'").get().verified, 1);
+});

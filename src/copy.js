@@ -133,6 +133,7 @@ PARTNER_GUILD_REQUIRED:["Selecciona el gremio aliado.","Select the allied guild.
 EMBLEM_IMAGE_REQUIRED:["Elige un escudo de la galería o sube una imagen.","Choose a gallery crest or upload an image."],
 GUILD_BRIDGE_ERROR:["No se pudo consultar el servicio de gremios del servidor de pruebas.","Could not reach the test server guild service."],
 ORIGIN_REJECTED:["Origen bloqueado. Abre el portal desde la dirección local o configurada del servidor.","Origin rejected. Open the portal from the server's configured address."],
+BACKEND_OFFLINE:["No se pudo conectar con el servidor del juego en vivo. Verifica que el servidor y el túnel web estén encendidos.","Could not connect to the live game server. Make sure the host server and web tunnel are running."],
 STATIC_MODE:["Esta función requiere conectar el backend en vivo del servidor (en GitHub Pages solo está activo el portal informativo, Wiki y Calculadora).","This feature requires a live backend server (GitHub Pages runs the static portal, Wiki and Talent Calculator)."],
 SERVER_ERROR:["Error interno del servidor al procesar la solicitud.","Internal server error while processing request."]
 };
