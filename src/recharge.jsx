@@ -1,6 +1,22 @@
 import React, { useState, useEffect } from "react";
 import { QrCode, Upload, Clock, Sparkles, CheckCircle2, LockKeyhole } from "lucide-react";
 import { api, apiUrl, PageHeading, Field } from "./shared";
+import { pickLang } from "./copy";
+
+const R = {
+  imgLimit: { es: "La imagen supera el límite de 5 MB.", en: "Image exceeds the 5 MB limit.", pt: "A imagem excede o limite de 5 MB.", ru: "Размер изображения превышает 5 МБ." },
+  attachReceipt: { es: "Adjunta la captura del comprobante (PNG, JPG o WebP).", en: "Please attach your receipt image (PNG, JPG or WebP).", pt: "Anexe a captura do comprovante (PNG, JPG ou WebP).", ru: "Прикрепи скриншот чека (PNG, JPG или WebP)." },
+  offlineTitle: { es: "Servicio de recargas en vivo no conectado", en: "Live top-up service not connected", pt: "Serviço de recargas ao vivo não conectado", ru: "Сервис пополнения не подключен" },
+  offlineDesc: { es: "El envío de comprobantes y verificación de recargas requiere conectar el backend activo del servidor.", en: "Submitting receipts requires an active backend server.", pt: "O envio de comprovantes requer o servidor backend ativo.", ru: "Отправка чеков требует подключенный активный сервер." },
+  slaBanner: {
+    es: "Entrega manual garantizada en máximo {h} hora",
+    en: "Manual delivery within a maximum of {h} hour",
+    pt: "Entrega manual garantida em no máximo {h} hora",
+    ru: "Ручная доставка гарантирована не более чем за {h} час"
+  },
+  voucherMax: { es: "PNG / JPG / WebP · máx. 5 MB", en: "PNG / JPG / WebP · max 5 MB", pt: "PNG / JPG / WebP · máx. 5 MB", ru: "PNG / JPG / WebP · макс. 5 МБ" },
+  refPlaceholder: { es: "N° operación / comprobante", en: "Operation / receipt number", pt: "Nº operação / comprovante", ru: "Номер операции / чека" }
+};
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -64,7 +80,7 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      notify(lang === "es" ? "La imagen supera el límite de 5 MB." : "Image exceeds the 5 MB limit.");
+      notify(pickLang(lang, R.imgLimit));
       return;
     }
     try {
@@ -78,7 +94,7 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
   const submit = async e => {
     e.preventDefault();
     if (!voucherDataUrl) {
-      notify(lang === "es" ? "Adjunta la captura del comprobante (PNG, JPG o WebP)." : "Please attach your receipt image (PNG, JPG or WebP).");
+      notify(pickLang(lang, R.attachReceipt));
       return;
     }
     setBusy(true);
@@ -113,8 +129,8 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
       {offline ? (
         <div className="info-card centered-card">
           <LockKeyhole size={32} />
-          <h3>{lang === "es" ? "Servicio de recargas en vivo no conectado" : "Live top-up service not connected"}</h3>
-          <p>{lang === "es" ? "El envío de comprobantes y verificación de recargas requiere conectar el backend activo del servidor." : "Submitting receipts requires an active backend server."}</p>
+          <h3>{pickLang(lang, R.offlineTitle)}</h3>
+          <p>{pickLang(lang, R.offlineDesc)}</p>
         </div>
       ) : <p>{t.loading}…</p>}
     </section>
@@ -127,7 +143,7 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
       <div className="sla-banner info-card">
         <Clock size={22} />
         <div>
-          <strong>{lang === "es" ? `Entrega manual garantizada en máximo ${config.slaHours} hora` : `Manual delivery within a maximum of ${config.slaHours} hour`}</strong>
+          <strong>{pickLang(lang, R.slaBanner).replace("{h}", String(config.slaHours))}</strong>
           <p>{text(config.instructions)}</p>
         </div>
       </div>
@@ -136,7 +152,7 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
         <div className="info-card qr-card">
           <span className="eyebrow"><QrCode size={14} /> {t.officialQr}</span>
           {config.hasQr ? (
-            <img className="qr-preview" src={apiUrl("/public/qr")} alt="QR oficial de recarga" />
+            <img className="qr-preview" src={apiUrl("/public/qr")} alt="QR" />
           ) : (
             <p className="notice">{t.qrPending}</p>
           )}
@@ -149,7 +165,7 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
                 onClick={() => choosePackage(String(pkg.id))}
               >
                 <div>
-                  <strong>{lang === "en" ? pkg.label_en : pkg.label_es}</strong>
+                  <strong>{pkg[`label_${lang}`] || pkg.label_en || pkg.label_es}</strong>
                   <small><Sparkles size={12} /> {pkg.leaves}{pkg.bonus_leaves > 0 ? ` + ${pkg.bonus_leaves} bonus` : ""} {t.leavesUnit}</small>
                 </div>
                 <span className="package-price">{pkg.price_label}</span>
@@ -191,13 +207,13 @@ export default function RechargePage({ lang, t, text, user, setAuth, notify, err
               {selectedPkg === "custom" && (
                 <Field label={t.leavesRequested} type="number" min={1} max={1000000} value={leavesRequested} onChange={e => setLeavesRequested(e.target.value)} placeholder="1000" />
               )}
-              <Field label={t.referenceCode} value={referenceCode} onChange={e => setReferenceCode(e.target.value)} required minLength={2} maxLength={80} placeholder="N° operación / comprobante" />
+              <Field label={t.referenceCode} value={referenceCode} onChange={e => setReferenceCode(e.target.value)} required minLength={2} maxLength={80} placeholder={pickLang(lang, R.refPlaceholder)} />
               <label className="field">
-                <span>{t.voucherFile} (PNG / JPG / WebP · máx. 5 MB)</span>
+                <span>{t.voucherFile} ({pickLang(lang, R.voucherMax)})</span>
                 <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onFileChange} required />
                 {voucherName && <small>{voucherName}</small>}
               </label>
-              {voucherDataUrl && <img className="voucher-thumb" src={voucherDataUrl} alt="Vista previa del voucher" />}
+              {voucherDataUrl && <img className="voucher-thumb" src={voucherDataUrl} alt="" />}
               <button className="gold-button full" disabled={busy}>
                 <Upload size={16} /> {busy ? t.loading : t.sendVoucher}
               </button>

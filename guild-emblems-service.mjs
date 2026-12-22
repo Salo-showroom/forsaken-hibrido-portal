@@ -2,11 +2,11 @@ import { spawn } from "node:child_process";
 import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-const DEFAULT_SSH_KEY = process.env.FW_VM_SSH_KEY || "C:\\Users\\alter\\Documents\\Codex\\2026-10-10\\dim\\work\\fw-server-key";
-const DEFAULT_KNOWN_HOSTS = process.env.FW_VM_KNOWN_HOSTS || "C:\\Users\\alter\\Documents\\Codex\\2026-10-10\\dim\\work\\hybrid-known-hosts";
+const DEFAULT_SSH_KEY = process.env.FW_VM_SSH_KEY || "H:\\FORSAKEN_HIBRIDO\\Servidor\\llaves\\fw-server-key";
+const DEFAULT_KNOWN_HOSTS = process.env.FW_VM_KNOWN_HOSTS || "H:\\FORSAKEN_HIBRIDO\\Servidor\\llaves\\hybrid-known-hosts";
 const DEFAULT_VM_HOST = process.env.FW_VM_HOST || "127.0.0.1";
 const DEFAULT_VM_PORT = process.env.FW_VM_PORT || "23323";
-const DEFAULT_CLIENT_ICONSET = process.env.FW_CLIENT_ICONSET_DIR || "I:\\FW_Hibrido_Trabajo\\Pruebas\\Cliente\\Surfaces\\IconSet";
+const DEFAULT_CLIENT_ICONSET = process.env.FW_CLIENT_ICONSET_DIR || "H:\\FORSAKEN_HIBRIDO\\Cliente\\Surfaces\\IconSet";
 
 function runProcess(cmd, args, stdinText, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {

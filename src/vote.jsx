@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { Award, ExternalLink, RefreshCw, Clock, Sparkles, LockKeyhole } from "lucide-react";
 import { api, PageHeading } from "./shared";
+import { pickLang } from "./copy";
+
+const V = {
+  offlineTitle: { es: "Servicio de votaciones en vivo no conectado", en: "Live voting service not connected", pt: "Serviço de votação ao vivo não conectado", ru: "Сервис голосования не подключен" },
+  offlineDesc: { es: "Para votar y recibir Hojas de Alma automáticamente en tu cuenta, esta página debe apuntar al backend activo del servidor.", en: "To vote and claim Soul Leaves automatically, this site needs an active backend server.", pt: "Para votar e receber Folhas de Alma automaticamente na sua conta, esta página precisa do backend ativo do servidor.", ru: "Чтобы голосовать и получать Листья Души автоматически, нужен подключенный активный сервер." },
+  cooldownNote: { es: "Disponible cada {h} horas. El voto se verifica automáticamente por el portal.", en: "Available every {h} hours. Your vote is verified automatically by the toplist.", pt: "Disponível a cada {h} horas. Seu voto é verificado automaticamente pelo portal.", ru: "Доступно каждые {h} ч. Голос проверяется рейтингом автоматически." }
+};
 
 function formatRemaining(ms) {
   if (ms <= 0) return "";
@@ -42,8 +49,8 @@ export default function VotePage({ lang, t, user, setAuth, notify, errorText }) 
       {offline ? (
         <div className="info-card centered-card">
           <LockKeyhole size={32} />
-          <h3>{lang === "es" ? "Servicio de votaciones en vivo no conectado" : "Live voting service not connected"}</h3>
-          <p>{lang === "es" ? "Para votar y recibir Hojas de Alma automáticamente en tu cuenta, esta página debe apuntar al backend activo del servidor." : "To vote and claim Soul Leaves automatically, this site needs an active backend server."}</p>
+          <h3>{pickLang(lang, V.offlineTitle)}</h3>
+          <p>{pickLang(lang, V.offlineDesc)}</p>
         </div>
       ) : <p>{t.loading}…</p>}
     </section>
@@ -89,9 +96,7 @@ export default function VotePage({ lang, t, user, setAuth, notify, errorText }) 
                 <span className="leaves-pill"><Sparkles size={13} /> +{site.rewardLeaves} {t.leavesUnit}</span>
               </div>
               <p className="small-note">
-                {lang === "es"
-                  ? `Disponible cada ${site.cooldownHours} horas. El voto se verifica automáticamente por el portal.`
-                  : `Available every ${site.cooldownHours} hours. Your vote is verified automatically by the toplist.`}
+                {pickLang(lang, V.cooldownNote).replace("{h}", String(site.cooldownHours))}
               </p>
               {!user ? (
                 <button className="outline-button" onClick={() => setAuth("login")}>{t.login}</button>

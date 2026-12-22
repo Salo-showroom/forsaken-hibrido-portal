@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { pickLang } from "./copy";
 import {
   ArrowLeft,
   ArrowRight,
@@ -216,7 +217,7 @@ export default function WikiPage({ lang, t }) {
           <div className="wiki-hero-copy">
             <span className="eyebrow"><span className="ornament" />WIKI · EYRDA</span>
             <h1>Enciclopedia de Forsaken Híbrido</h1>
-            <p>{articleError || (lang === "es" ? "Cargando biblioteca de guías…" : "Loading guide library…")}</p>
+            <p>{articleError || pickLang(lang, { es: "Cargando biblioteca de guías…", en: "Loading guide library…", pt: "Carregando biblioteca de guias…", ru: "Загрузка библиотеки гайдов…" })}</p>
           </div>
         </div>
       </section>

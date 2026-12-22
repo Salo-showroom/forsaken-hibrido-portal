@@ -13,6 +13,7 @@ import { processVoteReward, getPlayerVoteSites, updateVoteSites, syncQueuedRewar
 import { saveQrImage, readQrImage, saveImageToDir } from "./media-utils.mjs";
 import { getRechargeConfig, updateRechargeConfig, createRechargeRequest, reviewRechargeRequest } from "./recharge-service.mjs";
 import { createGuildEmblemManager } from "./guild-emblems-service.mjs";
+import { SUPPORTED_LANGS, TARGET_LANGS, translateText, fillLocalizedMap } from "./translator.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -27,17 +28,58 @@ const passwordMatches = (password, stored) => {
 };
 const initialContent = {
   title: "Forsaken Híbrido",
-  headline: { es: "Dos mundos.\nUn nuevo destino.", en: "Two worlds.\nOne new destiny." },
+  headline: {
+    es: "Dos mundos.\nUn nuevo destino.",
+    en: "Two worlds.\nOne new destiny.",
+    pt: "Dois mundos.\nUm novo destino.",
+    ru: "Два мира.\nНовая судьба."
+  },
   description: {
     es: "La magia de Eyrda y el legado de Lineage II se encuentran. Elige tu raza, reúne a tus aliados y escribe una historia que sea tuya.",
-    en: "The magic of Eyrda meets the legacy of Lineage II. Choose your race, gather your allies and write a story of your own."
+    en: "The magic of Eyrda meets the legacy of Lineage II. Choose your race, gather your allies and write a story of your own.",
+    pt: "A magia de Eyrda encontra o legado de Lineage II. Escolha sua raça, reúna seus aliados e escreva sua própria história.",
+    ru: "Магия Эйрды встречается с наследием Lineage II. Выберите расу, соберите союзников и напишите свою историю."
   },
   downloads: [],
   discord: "",
   videos: [],
   news: [
-    { id: "welcome", category: {es: "EL REINO", en: "THE REALM"}, title: {es: "Un nuevo hogar para tu próxima aventura", en: "A new home for your next adventure"}, text: {es: "Descubre las razas de Lineage II en el mundo de Forsaken. Planifica tus talentos y prepara tu llegada a Eyrda.", en: "Discover Lineage II races in the world of Forsaken. Plan your talents and prepare for your arrival in Eyrda."}, date: "2026-11-14", image: "realm" },
-    { id: "talents", category: {es: "GUÍAS", en: "GUIDES"}, title: {es: "Tu personaje, tu manera de jugar", en: "Your character, your way to play"}, text: {es: "Prueba combinaciones en la calculadora y comparte tu build con tus compañeros antes de asignar tus puntos.", en: "Try combinations in the calculator and share your build with your party before assigning your points."}, date: "2026-11-14", image: "talents" }
+    {
+      id: "welcome",
+      category: { es: "EL REINO", en: "THE REALM", pt: "O REINO", ru: "МИР" },
+      title: {
+        es: "Un nuevo hogar para tu próxima aventura",
+        en: "A new home for your next adventure",
+        pt: "Um novo lar para sua próxima aventura",
+        ru: "Новый дом для вашего следующего приключения"
+      },
+      text: {
+        es: "Descubre las razas de Lineage II en el mundo de Forsaken. Planifica tus talentos y prepara tu llegada a Eyrda.",
+        en: "Discover Lineage II races in the world of Forsaken. Plan your talents and prepare for your arrival in Eyrda.",
+        pt: "Descubra as raças de Lineage II no mundo de Forsaken. Planeje seus talentos e prepare sua chegada a Eyrda.",
+        ru: "Откройте расы Lineage II в мире Forsaken. Планируйте таланты и готовьтесь к прибытию в Эйрду."
+      },
+      date: "2026-11-14",
+      image: "realm"
+    },
+    {
+      id: "talents",
+      category: { es: "GUÍAS", en: "GUIDES", pt: "GUIAS", ru: "ГАЙДЫ" },
+      title: {
+        es: "Tu personaje, tu manera de jugar",
+        en: "Your character, your way to play",
+        pt: "Seu personagem, seu jeito de jogar",
+        ru: "Ваш персонаж, ваш стиль игры"
+      },
+      text: {
+        es: "Prueba combinaciones en la calculadora y comparte tu build con tus compañeros antes de asignar tus puntos.",
+        en: "Try combinations in the calculator and share your build with your party before assigning your points.",
+        pt: "Teste combinações na calculadora e compartilhe sua build com seus aliados antes de distribuir seus pontos.",
+        ru: "Проверяйте комбинации в калькуляторе и делитесь билдом с союзниками до распределения очков."
+      },
+      date: "2026-11-14",
+      image: "talents"
+    }
   ]
 };
 
@@ -115,21 +157,27 @@ export async function createPortal(options = {}) {
   };
   const transport = mailMode === "smtp" ? nodemailer.createTransport(smtp) : null;
   if (transport && !smtp.host) throw Error("SMTP_HOST is required");
+  const translateOpts = { fetchImpl: options.translateFetch || fetch };
   const mailDir = join(dataDir, "mail");
   await mkdir(mailDir, { recursive: true });
   const sendMail = async (email, kind, value, language = "es") => {
+    const lang = SUPPORTED_LANGS.includes(language) ? language : "es";
     const route = kind === "reset-password" ? "reset" : "verify";
-    const link = origin + `/#${route}?token=` + value + "&kind=" + kind + "&lang=" + language;
-    const subjects = {
-      realm: language === "en" ? "Set your game password · Forsaken Híbrido" : "Define tu contraseña del juego · Forsaken Híbrido",
-      "change-email": language === "en" ? "Confirm your new email · Forsaken Híbrido" : "Confirma tu nuevo correo · Forsaken Híbrido",
-      "reset-password": language === "en" ? "Reset your password · Forsaken Híbrido" : "Restablece tu contraseña · Forsaken Híbrido",
-      verify: language === "en" ? "Verify your email · Forsaken Híbrido" : "Verifica tu correo · Forsaken Híbrido"
+    const link = origin + `/#${route}?token=` + value + "&kind=" + kind + "&lang=" + lang;
+    const subjectsByLang = {
+      es: { realm: "Define tu contraseña del juego · Forsaken Híbrido", "change-email": "Confirma tu nuevo correo · Forsaken Híbrido", "reset-password": "Restablece tu contraseña · Forsaken Híbrido", verify: "Verifica tu correo · Forsaken Híbrido" },
+      en: { realm: "Set your game password · Forsaken Híbrido", "change-email": "Confirm your new email · Forsaken Híbrido", "reset-password": "Reset your password · Forsaken Híbrido", verify: "Verify your email · Forsaken Híbrido" },
+      pt: { realm: "Defina sua senha do jogo · Forsaken Híbrido", "change-email": "Confirme seu novo e-mail · Forsaken Híbrido", "reset-password": "Redefina sua senha · Forsaken Híbrido", verify: "Verifique seu e-mail · Forsaken Híbrido" },
+      ru: { realm: "Задайте пароль от игры · Forsaken Híbrido", "change-email": "Подтвердите новый e-mail · Forsaken Híbrido", "reset-password": "Сброс пароля · Forsaken Híbrido", verify: "Подтвердите ваш e-mail · Forsaken Híbrido" }
     };
-    const subject = subjects[kind] || subjects.verify;
-    const expiryText = kind === "reset-password"
-      ? (language === "en" ? "This link can be used once and expires in 1 hour. Ignore it if you did not request it." : "Este enlace se puede usar una vez y caduca en 1 hora. Ignóralo si no lo solicitaste.")
-      : (language === "en" ? "This link can be used once and expires in 24 hours. Ignore it if you did not request it." : "Este enlace se puede usar una vez y caduca en 24 horas. Ignóralo si no lo solicitaste.");
+    const expiryByLang = {
+      es: kind === "reset-password" ? "Este enlace se puede usar una vez y caduca en 1 hora. Ignóralo si no lo solicitaste." : "Este enlace se puede usar una vez y caduca en 24 horas. Ignóralo si no lo solicitaste.",
+      en: kind === "reset-password" ? "This link can be used once and expires in 1 hour. Ignore it if you did not request it." : "This link can be used once and expires in 24 hours. Ignore it if you did not request it.",
+      pt: kind === "reset-password" ? "Este link pode ser usado uma vez e expira em 1 hora. Ignore se você não solicitou." : "Este link pode ser usado uma vez e expira em 24 horas. Ignore se você não solicitou.",
+      ru: kind === "reset-password" ? "Эта ссылка одноразовая и действует 1 час. Игнорируйте письмо, если не запрашивали сброс." : "Эта ссылка одноразовая и действует 24 часа. Игнорируйте письмо, если не запрашивали подтверждение."
+    };
+    const subject = subjectsByLang[lang][kind] || subjectsByLang[lang].verify;
+    const expiryText = expiryByLang[lang];
     const text = [subject, link, expiryText].join("\n\n");
     if (transport) await transport.sendMail({ from: process.env.SMTP_FROM || smtp.auth?.user, to: email, subject, text });
     else await writeFile(join(mailDir, value + ".json"), JSON.stringify({ email, subject, link, kind, created_at: Date.now() }));
@@ -212,7 +260,7 @@ export async function createPortal(options = {}) {
   async function sendToken(owner, kind, language, targetEmail = owner.email, ttlMs = 86400000) {
     const value = token();
     db.prepare("INSERT INTO tokens VALUES(?,?,?,?)").run(hash(value), owner.id, kind, Date.now() + ttlMs);
-    try { await sendMail(targetEmail, kind, value, language === "en" ? "en" : "es"); }
+    try { await sendMail(targetEmail, kind, value, SUPPORTED_LANGS.includes(language) ? language : "es"); }
     catch {
       db.prepare("DELETE FROM tokens WHERE hash=?").run(hash(value));
       fail("MAIL_FAILED", 503);
@@ -601,12 +649,25 @@ export async function createPortal(options = {}) {
           const saved = await saveQrImage(dataDir, input.image);
           return json(res, 200, { ok: true, filename: saved.filename, mime: saved.mime });
         }
+        if (path === "/api/admin/translate" && method === "POST") {
+          const input = await body(req);
+          const src = String(input.text ?? "").trim();
+          if (!src || src.length > 10000) fail("INVALID_CONTENT");
+          const targets = Array.isArray(input.targets)
+            ? input.targets.filter(l => TARGET_LANGS.includes(l))
+            : TARGET_LANGS;
+          const translations = {};
+          for (const lang of targets) {
+            translations[lang] = await translateText(src, lang, translateOpts);
+          }
+          return json(res, 200, { ok: true, translations });
+        }
         if (path === "/api/admin/recharge-config" && method === "GET") {
           return json(res, 200, await getRechargeConfig(db, dataDir, true));
         }
         if (path === "/api/admin/recharge-config" && method === "PUT") {
           const input = await body(req);
-          updateRechargeConfig(db, input);
+          await updateRechargeConfig(db, input, translateOpts);
           return json(res, 200, { ok: true });
         }
         if (path === "/api/admin/recharges" && method === "GET") {
@@ -695,9 +756,11 @@ export async function createPortal(options = {}) {
           const videos = Array.isArray(input?.videos) ? input.videos : [];
           if (!input || typeof input.title !== "string" || input.title.length < 2 || input.title.length > 80 ||
               !Array.isArray(input.downloads) || input.downloads.length > 5 || !Array.isArray(input.news) || input.news.length > 20 || videos.length > 20) fail("INVALID_CONTENT");
-          for (const language of ["es","en"]) {
-            if (typeof input.headline?.[language] !== "string" || input.headline[language].length > 150 ||
-                typeof input.description?.[language] !== "string" || input.description[language].length > 1000) fail("INVALID_CONTENT");
+          if (typeof input.headline?.es !== "string" || input.headline.es.length > 150 ||
+              typeof input.description?.es !== "string" || input.description.es.length > 1000) fail("INVALID_CONTENT");
+          for (const language of TARGET_LANGS) {
+            if (input.headline?.[language] !== undefined && (typeof input.headline[language] !== "string" || input.headline[language].length > 150)) fail("INVALID_CONTENT");
+            if (input.description?.[language] !== undefined && (typeof input.description[language] !== "string" || input.description[language].length > 1000)) fail("INVALID_CONTENT");
           }
           for (const item of input.downloads) {
             if (typeof item.label !== "string" || item.label.length > 100 || typeof item.url !== "string") fail("INVALID_CONTENT");
@@ -708,23 +771,60 @@ export async function createPortal(options = {}) {
           for (const item of input.news) {
             if (!isValidNewsImageUrl(item.imageUrl)) fail("INVALID_CONTENT");
             if (item.videoUrl && !isValidVideoUrl(item.videoUrl)) fail("INVALID_CONTENT");
-            for (const language of ["es","en"]) {
-              if (typeof item.title?.[language] !== "string" || item.title[language].length > 200 ||
-                  typeof item.text?.[language] !== "string" || item.text[language].length > 10000 ||
-                  typeof item.category?.[language] !== "string" || item.category[language].length > 80 ||
-                  typeof item.date !== "string" || (!/^\d{4}-\d{2}-\d{2}$/.test(item.date) || !Number.isFinite(Date.parse(item.date+"T12:00:00Z")))) fail("INVALID_CONTENT");
+            if (typeof item.title?.es !== "string" || item.title.es.length > 200 ||
+                typeof item.text?.es !== "string" || item.text.es.length > 10000 ||
+                typeof item.category?.es !== "string" || item.category.es.length > 80 ||
+                typeof item.date !== "string" || (!/^\d{4}-\d{2}-\d{2}$/.test(item.date) || !Number.isFinite(Date.parse(item.date+"T12:00:00Z")))) fail("INVALID_CONTENT");
+            for (const language of TARGET_LANGS) {
+              if (item.title?.[language] !== undefined && (typeof item.title[language] !== "string" || item.title[language].length > 200)) fail("INVALID_CONTENT");
+              if (item.text?.[language] !== undefined && (typeof item.text[language] !== "string" || item.text[language].length > 10000)) fail("INVALID_CONTENT");
+              if (item.category?.[language] !== undefined && (typeof item.category[language] !== "string" || item.category[language].length > 80)) fail("INVALID_CONTENT");
             }
           }
           for (const v of videos) {
             if (!isValidVideoUrl(v.url)) fail("INVALID_CONTENT");
             if (typeof v.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v.date) || !Number.isFinite(Date.parse(v.date+"T12:00:00Z"))) fail("INVALID_CONTENT");
-            for (const language of ["es","en"]) {
-              if (typeof v.title?.[language] !== "string" || !v.title[language].trim() || v.title[language].length > 200 ||
-                  typeof v.category?.[language] !== "string" || v.category[language].length > 80) fail("INVALID_CONTENT");
+            if (typeof v.title?.es !== "string" || !v.title.es.trim() || v.title.es.length > 200 ||
+                typeof v.category?.es !== "string" || v.category.es.length > 80) fail("INVALID_CONTENT");
+            for (const language of TARGET_LANGS) {
+              if (v.title?.[language] !== undefined && (typeof v.title[language] !== "string" || v.title[language].length > 200)) fail("INVALID_CONTENT");
+              if (v.category?.[language] !== undefined && (typeof v.category[language] !== "string" || v.category[language].length > 80)) fail("INVALID_CONTENT");
             }
           }
-          db.prepare("UPDATE content SET value=? WHERE key='site'").run(JSON.stringify({ ...input, videos }));
-          return json(res, 200, { ok: true });
+          const prevSite = JSON.parse(db.prepare("SELECT value FROM content WHERE key='site'").get().value);
+          const prevNewsById = new Map((prevSite.news || []).map(n => [n.id, n]));
+          const prevVideosById = new Map((prevSite.videos || []).map(v => [v.id, v]));
+          const nextHeadline = await fillLocalizedMap(input.headline, prevSite.headline, translateOpts);
+          const nextDescription = await fillLocalizedMap(input.description, prevSite.description, translateOpts);
+          const nextNews = [];
+          for (const item of input.news) {
+            const prevItem = item.id ? prevNewsById.get(item.id) : null;
+            nextNews.push({
+              ...item,
+              title: await fillLocalizedMap(item.title, prevItem?.title || null, translateOpts),
+              category: await fillLocalizedMap(item.category, prevItem?.category || null, translateOpts),
+              text: await fillLocalizedMap(item.text, prevItem?.text || null, translateOpts)
+            });
+          }
+          const nextVideos = [];
+          for (const v of videos) {
+            const prevV = v.id ? prevVideosById.get(v.id) : null;
+            nextVideos.push({
+              ...v,
+              title: await fillLocalizedMap(v.title, prevV?.title || null, translateOpts),
+              category: await fillLocalizedMap(v.category, prevV?.category || null, translateOpts)
+            });
+          }
+          const savedContent = { ...input, headline: nextHeadline, description: nextDescription, news: nextNews, videos: nextVideos };
+          db.prepare("UPDATE content SET value=? WHERE key='site'").run(JSON.stringify(savedContent));
+          if (dataDir === resolve(join(ROOT, "data"))) {
+            const snapPath = join(ROOT, "public", "public-snapshot.json");
+            const existingSnap = await readFile(snapPath, "utf8").then(JSON.parse).catch(() => null);
+            if (existingSnap && typeof existingSnap === "object") {
+              await writeFile(snapPath, JSON.stringify({ ...existingSnap, content: savedContent }, null, 2), "utf8").catch(() => {});
+            }
+          }
+          return json(res, 200, { ok: true, content: savedContent });
         }
         if (path === "/api/admin/guilds/emblems/decide" && method === "POST") {
           const input = await body(req);

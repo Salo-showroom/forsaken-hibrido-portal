@@ -62,7 +62,7 @@ function toFsDoc(obj) {
 
 async function authPost(op, payload, lang) {
   const headers = { "Content-Type": "application/json" };
-  if (lang) headers["X-Firebase-Locale"] = lang === "en" ? "en" : "es";
+  if (lang) headers["X-Firebase-Locale"] = ["es", "en", "pt", "ru"].includes(lang) ? lang : "es";
   const r = await fetch(`${AUTH_BASE}/accounts:${op}?key=${FB_API_KEY}`, {
     method: "POST",
     headers,

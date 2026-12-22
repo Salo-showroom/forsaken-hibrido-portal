@@ -1,8 +1,16 @@
 import React, {useEffect, useState} from "react";
 import {Copy, Minus, Plus, RotateCcw, Save, Sparkles} from "lucide-react";
 import {api, asset, Field} from "./shared";
+import {pickLang} from "./copy";
 import {changeRank, requirement, resolveBuildProfile, spent, validateBuild} from "./talent-rules.mjs";
 import "./talent-panel.css";
+
+const C = {
+  points: {es:"Puntos de talento", en:"Talent Points", pt:"Pontos de talento", ru:"Очки талантов"},
+  add: {es:"Añadir punto", en:"Add point", pt:"Adicionar ponto", ru:"Добавить очко"},
+  remove: {es:"Quitar punto", en:"Remove point", pt:"Remover ponto", ru:"Убрать очко"},
+  ranks: {es:"rangos", en:"ranks", pt:"níveis", ru:"рангов"}
+};
 
 function frame([left, top, width, height]) {
   return {left, top, width, height};
@@ -12,7 +20,7 @@ function TalentPanel({profile, ranks, selected, select, adjust, addLabel, lang, 
   const {panel, nodes} = profile;
   const points = [0, 0, 0];
   for (const node of nodes) points[node.branch] += (ranks[node.id] || 0) * node.cost;
-  return <div className="talent-window" aria-label={panel.title[lang]}>
+  return <div className="talent-window" aria-label={pickLang(lang, panel.title)}>
     <div className="talent-window-x" tabIndex={0} aria-label={t.calculator}>
       <div className="talent-window-surface" style={{
         "--panel-width": panel.width + "px",
@@ -22,9 +30,9 @@ function TalentPanel({profile, ranks, selected, select, adjust, addLabel, lang, 
         "--tp-plus1": `url(${asset("talent-panel/treeplus_1.png")})`,
         "--tp-plus3": `url(${asset("talent-panel/treeplus_3.png")})`
       }}>
-        <h2 className="talent-window-title">{panel.title[lang]}</h2>
+        <h2 className="talent-window-title">{pickLang(lang, panel.title)}</h2>
         <div className="talent-branch-headings">
-          {panel.branches[lang].map((name, i) => <h3 key={i} style={{backgroundImage: "url(" + asset(panel.branchArt[i]) + ")"}}>
+          {(panel.branches?.[lang] || panel.branches?.en || panel.branches?.es || []).map((name, i) => <h3 key={i} style={{backgroundImage: "url(" + asset(panel.branchArt[i]) + ")"}}>
             {name} <span aria-label={points[i] + " " + t.assigned}>({points[i]})</span>
           </h3>)}
         </div>
@@ -38,7 +46,7 @@ function TalentPanel({profile, ranks, selected, select, adjust, addLabel, lang, 
               draggable={false} style={frame(rect)}/>)}
             {nodes.map(node => {
               const rank = ranks[node.id] || 0;
-              const captions = node.captions?.[lang];
+              const captions = node.captions?.[lang] || node.captions?.en || node.captions?.es;
               const addable = available >= node.cost && !requirement(node, ranks, level);
               return <div key={node.id} className="talent-slot" style={frame(node.box)}>
                 <button type="button" className={
@@ -67,7 +75,7 @@ function TalentPanel({profile, ranks, selected, select, adjust, addLabel, lang, 
           </div>
         </div>
         <div className="talent-window-points" aria-live="polite">
-          <span>{lang === "es" ? "Puntos de talento" : "Talent Points"}</span>
+          <span>{pickLang(lang, C.points)}</span>
           <strong>{available} / {available + points.reduce((sum, value) => sum + value, 0)}</strong>
         </div>
       </div>
@@ -112,8 +120,8 @@ export default function Calculator({catalog, lang, t, user, notify, errorText, s
   const node = profile.nodes.find(n => n.id === selected);
   const available = catalog.budget - spent(profile, ranks);
   const rank = node ? ranks[node.id] || 0 : 0;
-  const addLabel = lang === "es" ? "Añadir punto" : "Add point";
-  const removeLabel = lang === "es" ? "Quitar punto" : "Remove point";
+  const addLabel = pickLang(lang, C.add);
+  const removeLabel = pickLang(lang, C.remove);
   const prerequisites = node?.parent ? [node.parent] : node?.parentPoints ? node.parents : [];
   const adjust = (id, delta) => {
     const next = changeRank(profile, ranks, id, delta, catalog.budget, catalog.level);
@@ -138,7 +146,7 @@ export default function Calculator({catalog, lang, t, user, notify, errorText, s
     }
     setBusy(true);
     try {
-      await api("/builds", {name: name || profile.labels[lang], profile: profile.key, ranks});
+      await api("/builds", {name: name || pickLang(lang, profile.labels), profile: profile.key, ranks});
       notify(t.saved);
     } catch (error) {
       notify(errorText(error));
@@ -159,7 +167,7 @@ export default function Calculator({catalog, lang, t, user, notify, errorText, s
         }}>
           {["Lineage II", "Forsaken World"].map(family => <optgroup label={family} key={family}>
             {catalog.profiles.filter(p => p.family === family).map(p =>
-              <option key={p.key} value={p.key}>{p.labels[lang]}</option>)}
+              <option key={p.key} value={p.key}>{pickLang(lang, p.labels)}</option>)}
           </optgroup>)}
         </select>
       </label>
@@ -188,7 +196,7 @@ export default function Calculator({catalog, lang, t, user, notify, errorText, s
           </dl>
           {prerequisites?.length > 0 && <p className="talent-prerequisites">
             ↳ {prerequisites.map(id => profile.nodes.find(n => n.id === id)?.name || "#" + id).join(" · ")}
-            {" ("}{node.parent ? 1 : node.parentPoints} {lang === "es" ? "rangos" : "ranks"}{")"}
+            {" ("}{node.parent ? 1 : node.parentPoints} {pickLang(lang, C.ranks)}{")"}
           </p>}
           <div className="rank-controls">
             <button type="button" className="outline-button" aria-label={removeLabel} onClick={() => adjust(node.id, -1)}
@@ -200,7 +208,7 @@ export default function Calculator({catalog, lang, t, user, notify, errorText, s
         </> : <div className="talent-empty"><Sparkles size={25}/><h2>{t.selected}</h2></div>}
         <form className="save-build" onSubmit={save}>
           <Field label={t.saveName} value={name} onChange={event => setName(event.target.value)}
-            maxLength={80} placeholder={profile.labels[lang]}/>
+            maxLength={80} placeholder={pickLang(lang, profile.labels)}/>
           <button className="gold-button full" disabled={busy}><Save size={15}/>{t.save}</button>
         </form>
       </aside>

@@ -1,6 +1,10 @@
 import React,{useState,useEffect} from "react";
-import {Plus,Trash2,Save,LogOut,Mail,ArrowUpRight,LockKeyhole,RefreshCw,Copy,Upload,Check,X,Clock,Eye} from "lucide-react";
+import {Plus,Trash2,Save,LogOut,Mail,ArrowUpRight,LockKeyhole,RefreshCw,Copy,Upload,Check,X,Clock,Eye,Languages} from "lucide-react";
 import {api,PageHeading,Field,Modal} from "./shared";
+import {SUPPORTED_LANGS,pickLang} from "./copy";
+
+const LANG_LABEL={es:"ESPAÑOL",en:"ENGLISH",pt:"PORTUGUÊS",ru:"РУССКИЙ"};
+const CAT_LABEL={es:"Categoría",en:"Category",pt:"Categoria",ru:"Категория"};
 
 function readImageDataUrl(file){
  return new Promise((resolve,reject)=>{
@@ -55,9 +59,19 @@ export default function Admin({site,user,lang,t,setAuth,reload,notify,errorText}
  if(user?.role!=="admin")return <section className="inner-page section-wrap centered"><LockKeyhole size={38}/><h1>{t.admin}</h1><button className="gold-button" onClick={()=>setAuth("login")}>{t.login}</button></section>;
  if(!draft)return null;
 
- const update=(key,value)=>setDraft({...draft,[key]:value});
- const updateNews=(i,key,value)=>setDraft({...draft,news:draft.news.map((n,j)=>i===j?{...n,[key]:value}:n)});
- const updateVideo=(i,key,value)=>setDraft({...draft,videos:draft.videos.map((v,j)=>i===j?{...v,[key]:value}:v)});
+ const update=(key,value)=>setDraft(prev=>prev?{...prev,[key]:typeof value==="function"?value(prev[key]):value}:prev);
+ const updateNews=(i,key,value)=>setDraft(prev=>prev?{...prev,news:prev.news.map((n,j)=>i===j?{...n,[key]:typeof value==="function"?value(n[key]):value}:n)}:prev);
+ const updateVideo=(i,key,value)=>setDraft(prev=>prev?{...prev,videos:prev.videos.map((v,j)=>i===j?{...v,[key]:typeof value==="function"?value(v[key]):value}:v)}:prev);
+
+ const autoTranslateMap=async(sourceText,onApply)=>{
+  if(!String(sourceText||"").trim())return;
+  setBusy(true);
+  try{
+   const res=await api("/admin/translate",{text:sourceText,from:"es",targets:["en","pt","ru"]});
+   if(res?.translations)onApply(res.translations);
+   notify("EN / PT / RU");
+  }catch(err){notify(errorText(err));}finally{setBusy(false);}
+ };
 
  const saveContent=async e=>{e.preventDefault();setBusy(true);try{await api("/admin/content",draft,"PUT");await reload();notify(t.savedContent);}catch(err){notify(errorText(err));}finally{setBusy(false);}};
  const uploadNewsImage=async(idx,file)=>{
@@ -128,11 +142,19 @@ export default function Admin({site,user,lang,t,setAuth,reload,notify,errorText}
 
   {tab==="content"&&<>
    <form onSubmit={saveContent} className="admin-form">
-    <section className="info-card"><h3>{t.content}</h3>
+    <section className="info-card">
+     <div className="split-heading">
+      <h3>{t.content}</h3>
+      <button type="button" className="outline-button" disabled={busy} onClick={async()=>{
+       await autoTranslateMap(draft.headline?.es,tr=>update("headline",cur=>({...cur,...tr})));
+       await autoTranslateMap(draft.description?.es,tr=>update("description",cur=>({...cur,...tr})));
+      }}><Languages size={15}/>Auto-traducir (EN/PT/RU)</button>
+     </div>
+     <p className="small-note">Al guardar, cualquier texto en español sin traducción en EN/PT/RU se traduce automáticamente.</p>
      <Field label={t.portalName} value={draft.title} maxLength={80} required onChange={e=>update("title",e.target.value)}/>
-     <div className="bilingual-fields">{["es","en"].map(l=><div key={l}><span className="eyebrow">{l==="es"?"ESPAÑOL":"ENGLISH"}</span>
-      <label className="field"><span>{t.headline}</span><textarea value={draft.headline[l]} maxLength={150} required onChange={e=>update("headline",{...draft.headline,[l]:e.target.value})}/></label>
-      <label className="field"><span>{t.description}</span><textarea value={draft.description[l]} maxLength={1000} required onChange={e=>update("description",{...draft.description,[l]:e.target.value})}/></label>
+     <div className="bilingual-fields">{SUPPORTED_LANGS.map(l=><div key={l}><span className="eyebrow">{LANG_LABEL[l]}</span>
+      <label className="field"><span>{t.headline}</span><textarea value={draft.headline?.[l]||""} maxLength={150} required={l==="es"} onChange={e=>update("headline",{...draft.headline,[l]:e.target.value})}/></label>
+      <label className="field"><span>{t.description}</span><textarea value={draft.description?.[l]||""} maxLength={1000} required={l==="es"} onChange={e=>update("description",{...draft.description,[l]:e.target.value})}/></label>
      </div>)}</div>
      <Field label="Discord" type="url" placeholder="https://discord.gg/…" value={draft.discord} onChange={e=>update("discord",e.target.value)}/>
     </section>
@@ -151,17 +173,22 @@ export default function Admin({site,user,lang,t,setAuth,reload,notify,errorText}
       <div className="news-edit-head">
        <Field label="Fecha / Date" type="date" value={item.date} required onChange={e=>updateNews(i,"date",e.target.value)}/>
        <label className="field"><span>{t.newsImage}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadNewsImage(i,e.target.files?.[0])}/></label>
+       <button type="button" className="outline-button" disabled={busy} onClick={async()=>{
+        await autoTranslateMap(item.title?.es,tr=>updateNews(i,"title",cur=>({...cur,...tr})));
+        await autoTranslateMap(item.category?.es,tr=>updateNews(i,"category",cur=>({...cur,...tr})));
+        await autoTranslateMap(item.text?.es,tr=>updateNews(i,"text",cur=>({...cur,...tr})));
+       }}><Languages size={14}/>Auto-traducir</button>
        <button type="button" className="icon-button" aria-label="Eliminar" onClick={()=>update("news",draft.news.filter((_,j)=>i!==j))}><Trash2 size={17}/></button>
       </div>
       {item.imageUrl&&<img className="voucher-thumb" src={item.imageUrl} alt=""/>}
       <Field label={t.newsVideo} type="url" placeholder="https://www.youtube.com/watch?v=..." value={item.videoUrl||""} onChange={e=>updateNews(i,"videoUrl",e.target.value)}/>
-      <div className="bilingual-fields">{["es","en"].map(l=><div key={l}><span className="eyebrow">{l.toUpperCase()}</span>
-       <Field label={t.headline} value={item.title[l]} maxLength={200} required onChange={e=>updateNews(i,"title",{...item.title,[l]:e.target.value})}/>
-       <Field label={lang==="es"?"Categoría":"Category"} value={item.category[l]} maxLength={80} required onChange={e=>updateNews(i,"category",{...item.category,[l]:e.target.value})}/>
-       <label className="field"><span>{t.description}</span><textarea value={item.text[l]} maxLength={10000} required onChange={e=>updateNews(i,"text",{...item.text,[l]:e.target.value})}/></label>
+      <div className="bilingual-fields">{SUPPORTED_LANGS.map(l=><div key={l}><span className="eyebrow">{LANG_LABEL[l]}</span>
+       <Field label={t.headline} value={item.title?.[l]||""} maxLength={200} required={l==="es"} placeholder={l==="es"?"":"Auto"} onChange={e=>updateNews(i,"title",{...item.title,[l]:e.target.value})}/>
+       <Field label={pickLang(lang,CAT_LABEL)} value={item.category?.[l]||""} maxLength={80} required={l==="es"} placeholder={l==="es"?"":"Auto"} onChange={e=>updateNews(i,"category",{...item.category,[l]:e.target.value})}/>
+       <label className="field"><span>{t.description}</span><textarea value={item.text?.[l]||""} maxLength={10000} required={l==="es"} placeholder={l==="es"?"":"Auto"} onChange={e=>updateNews(i,"text",{...item.text,[l]:e.target.value})}/></label>
       </div>)}</div>
      </fieldset>)}
-     <button type="button" className="outline-button" disabled={draft.news.length>=20} onClick={()=>update("news",[{id:crypto.randomUUID(),date:new Date().toISOString().slice(0,10),category:{es:"NOTICIAS",en:"NEWS"},title:{es:"",en:""},text:{es:"",en:""},image:"realm",imageUrl:"",videoUrl:""},...draft.news])}><Plus size={16}/>{t.addNews}</button>
+     <button type="button" className="outline-button" disabled={draft.news.length>=20} onClick={()=>update("news",[{id:crypto.randomUUID(),date:new Date().toISOString().slice(0,10),category:{es:"NOTICIAS",en:"",pt:"",ru:""},title:{es:"",en:"",pt:"",ru:""},text:{es:"",en:"",pt:"",ru:""},image:"realm",imageUrl:"",videoUrl:""},...draft.news])}><Plus size={16}/>{t.addNews}</button>
     </section>
 
     <button className="gold-button publish-button" disabled={busy}><Save size={16}/>{busy?t.loading:t.publish}</button>
@@ -181,14 +208,18 @@ export default function Admin({site,user,lang,t,setAuth,reload,notify,errorText}
      <div className="news-edit-head">
       <Field label="Fecha / Date" type="date" value={v.date} required onChange={e=>updateVideo(i,"date",e.target.value)}/>
       <Field label="URL (YouTube / Twitch / MP4 HTTPS)" type="url" value={v.url} required onChange={e=>updateVideo(i,"url",e.target.value)}/>
+      <button type="button" className="outline-button" disabled={busy} onClick={async()=>{
+       await autoTranslateMap(v.title?.es,tr=>updateVideo(i,"title",cur=>({...cur,...tr})));
+       await autoTranslateMap(v.category?.es,tr=>updateVideo(i,"category",cur=>({...cur,...tr})));
+      }}><Languages size={14}/>Auto-traducir</button>
       <button type="button" className="icon-button" aria-label="Eliminar" onClick={()=>update("videos",draft.videos.filter((_,j)=>i!==j))}><Trash2 size={17}/></button>
      </div>
-     <div className="bilingual-fields">{["es","en"].map(l=><div key={l}><span className="eyebrow">{l.toUpperCase()}</span>
-      <Field label={t.headline} value={v.title[l]} maxLength={200} required onChange={e=>updateVideo(i,"title",{...v.title,[l]:e.target.value})}/>
-      <Field label={lang==="es"?"Categoría":"Category"} value={v.category[l]} maxLength={80} required onChange={e=>updateVideo(i,"category",{...v.category,[l]:e.target.value})}/>
+     <div className="bilingual-fields">{SUPPORTED_LANGS.map(l=><div key={l}><span className="eyebrow">{LANG_LABEL[l]}</span>
+      <Field label={t.headline} value={v.title?.[l]||""} maxLength={200} required={l==="es"} placeholder={l==="es"?"":"Auto"} onChange={e=>updateVideo(i,"title",{...v.title,[l]:e.target.value})}/>
+      <Field label={pickLang(lang,CAT_LABEL)} value={v.category?.[l]||""} maxLength={80} required={l==="es"} placeholder={l==="es"?"":"Auto"} onChange={e=>updateVideo(i,"category",{...v.category,[l]:e.target.value})}/>
      </div>)}</div>
     </fieldset>)}
-    <button type="button" className="outline-button" disabled={(draft.videos||[]).length>=20} onClick={()=>update("videos",[{id:crypto.randomUUID(),date:new Date().toISOString().slice(0,10),category:{es:"VIDEO",en:"VIDEO"},title:{es:"",en:""},url:""},...(draft.videos||[])])}><Plus size={16}/>{t.addVideo}</button>
+    <button type="button" className="outline-button" disabled={(draft.videos||[]).length>=20} onClick={()=>update("videos",[{id:crypto.randomUUID(),date:new Date().toISOString().slice(0,10),category:{es:"VIDEO",en:"",pt:"",ru:""},title:{es:"",en:"",pt:"",ru:""},url:""},...(draft.videos||[])])}><Plus size={16}/>{t.addVideo}</button>
    </section>
    <button className="gold-button publish-button" disabled={busy}><Save size={16}/>{busy?t.loading:t.publish}</button>
   </form>}
@@ -270,18 +301,26 @@ export default function Admin({site,user,lang,t,setAuth,reload,notify,errorText}
    </section>
 
    <form onSubmit={saveRechargeCfg} className="info-card stack-form">
-    <h3>Paquetes e instrucciones de recarga</h3>
+    <div className="split-heading">
+     <h3>Paquetes e instrucciones de recarga</h3>
+     <button type="button" className="outline-button" disabled={busy} onClick={()=>autoTranslateMap(rechargeCfg.instructions?.es,tr=>setRechargeCfg({...rechargeCfg,instructions:{...rechargeCfg.instructions,...tr}}))}><Languages size={14}/>Auto-traducir instrucciones</button>
+    </div>
+    <p className="small-note">Si escribes el nombre del paquete en español y dejas EN/PT/RU vacíos (o editas el nombre ES), al guardar se traducen automáticamente a inglés, portugués y ruso.</p>
     <Field label="Correo destino de vouchers (opcional, sobrescribe SMTP)" type="email" value={rechargeCfg.notifyEmail||""} onChange={e=>setRechargeCfg({...rechargeCfg,notifyEmail:e.target.value})}/>
-    <div className="bilingual-fields">{["es","en"].map(l=><label className="field" key={l}><span>Instrucciones ({l.toUpperCase()})</span><textarea value={rechargeCfg.instructions[l]} onChange={e=>setRechargeCfg({...rechargeCfg,instructions:{...rechargeCfg.instructions,[l]:e.target.value}})}/></label>)}</div>
-    {rechargeCfg.packages.map((p,i)=><div className="download-edit" key={i}>
-     <Field label="Nombre ES" value={p.label_es} onChange={e=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.map((x,j)=>j===i?{...x,label_es:e.target.value}:x)})}/>
-     <Field label="Precio" value={p.price_label} onChange={e=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.map((x,j)=>j===i?{...x,price_label:e.target.value}:x)})}/>
+    <div className="bilingual-fields">{SUPPORTED_LANGS.map(l=><label className="field" key={l}><span>Instrucciones ({l.toUpperCase()})</span><textarea value={rechargeCfg.instructions?.[l]||""} placeholder={l==="es"?"":"Auto"} onChange={e=>setRechargeCfg({...rechargeCfg,instructions:{...rechargeCfg.instructions,[l]:e.target.value}})}/></label>)}</div>
+    {rechargeCfg.packages.map((p,i)=><div className="download-edit" key={i} style={{flexWrap:"wrap"}}>
+     <Field label="Nombre ES" value={p.label_es||""} onChange={e=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.map((x,j)=>j===i?{...x,label_es:e.target.value}:x)})}/>
+     <Field label="EN (auto)" value={p.label_en||""} placeholder="Auto" onChange={e=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.map((x,j)=>j===i?{...x,label_en:e.target.value}:x)})}/>
+     <Field label="PT (auto)" value={p.label_pt||""} placeholder="Auto" onChange={e=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.map((x,j)=>j===i?{...x,label_pt:e.target.value}:x)})}/>
+     <Field label="RU (auto)" value={p.label_ru||""} placeholder="Auto" onChange={e=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.map((x,j)=>j===i?{...x,label_ru:e.target.value}:x)})}/>
+     <Field label="Precio" value={p.price_label||""} onChange={e=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.map((x,j)=>j===i?{...x,price_label:e.target.value}:x)})}/>
      <Field label="Hojas" type="number" value={p.leaves} onChange={e=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.map((x,j)=>j===i?{...x,leaves:Number(e.target.value)}:x)})}/>
      <Field label="Bonus" type="number" value={p.bonus_leaves} onChange={e=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.map((x,j)=>j===i?{...x,bonus_leaves:Number(e.target.value)}:x)})}/>
+     <button type="button" className="icon-button" title="Auto-traducir" onClick={()=>autoTranslateMap(p.label_es,tr=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.map((x,j)=>j===i?{...x,label_en:tr.en,label_pt:tr.pt,label_ru:tr.ru}:x)}))}><Languages size={15}/></button>
      <button type="button" className="icon-button" onClick={()=>setRechargeCfg({...rechargeCfg,packages:rechargeCfg.packages.filter((_,j)=>i!==j)})}><Trash2 size={16}/></button>
     </div>)}
     <div className="hero-buttons">
-     <button type="button" className="outline-button" onClick={()=>setRechargeCfg({...rechargeCfg,packages:[...rechargeCfg.packages,{label_es:"Nuevo paquete",label_en:"New pack",price_label:"$5 USD",leaves:500,bonus_leaves:0,enabled:1}]})}><Plus size={15}/>Añadir paquete</button>
+     <button type="button" className="outline-button" onClick={()=>setRechargeCfg({...rechargeCfg,packages:[...rechargeCfg.packages,{label_es:"Nuevo paquete",label_en:"",label_pt:"",label_ru:"",price_label:"$5 USD",leaves:500,bonus_leaves:0,enabled:1}]})}><Plus size={15}/>Añadir paquete</button>
      <button className="gold-button" disabled={busy}><Save size={15}/>{t.saveRechargeCfg}</button>
     </div>
    </form>

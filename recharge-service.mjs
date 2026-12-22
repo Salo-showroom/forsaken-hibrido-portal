@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
 import { saveImageToDir, hasQrImage } from "./media-utils.mjs";
 import { DEFAULT_RECHARGE_SETTINGS, enqueueDriveEvent } from "./portal-store.mjs";
+import { fillLocalizedMap } from "./translator.mjs";
 
 export function readRechargeSettings(db) {
   const row = db.prepare("SELECT value FROM content WHERE key='recharge_settings'").get();
@@ -27,17 +28,23 @@ export async function getRechargeConfig(db, dataDir, isAdmin = false) {
   };
 }
 
-export function updateRechargeConfig(db, input) {
+export async function updateRechargeConfig(db, input, translateOptions = {}) {
   if (!input || typeof input !== "object") throw Object.assign(Error("INVALID_CONTENT"), { status: 400 });
   const prev = readRechargeSettings(db);
+  const instructions = await fillLocalizedMap(input.instructions || prev.instructions, prev.instructions, translateOptions);
+  const customRateHint = await fillLocalizedMap(input.customRateHint || prev.customRateHint, prev.customRateHint, translateOptions);
   const nextSettings = {
     instructions: {
-      es: String(input.instructions?.es ?? prev.instructions.es).slice(0, 1500),
-      en: String(input.instructions?.en ?? prev.instructions.en).slice(0, 1500)
+      es: instructions.es.slice(0, 1500),
+      en: instructions.en.slice(0, 1500),
+      pt: instructions.pt.slice(0, 1500),
+      ru: instructions.ru.slice(0, 1500)
     },
     customRateHint: {
-      es: String(input.customRateHint?.es ?? prev.customRateHint.es).slice(0, 400),
-      en: String(input.customRateHint?.en ?? prev.customRateHint.en).slice(0, 400)
+      es: customRateHint.es.slice(0, 400),
+      en: customRateHint.en.slice(0, 400),
+      pt: customRateHint.pt.slice(0, 400),
+      ru: customRateHint.ru.slice(0, 400)
     },
     slaHours: Math.max(1, Math.min(24, Number(input.slaHours || 1) | 0)),
     notifyEmail: String(input.notifyEmail ?? prev.notifyEmail ?? "").trim().toLowerCase()
@@ -46,24 +53,58 @@ export function updateRechargeConfig(db, input) {
     throw Object.assign(Error("INVALID_EMAIL"), { status: 400 });
   }
 
+  let preparedPackages = null;
+  if (Array.isArray(input.packages)) {
+    if (input.packages.length > 20) throw Object.assign(Error("INVALID_CONTENT"), { status: 400 });
+    const prevRows = db.prepare("SELECT * FROM recharge_packages ORDER BY sort_order ASC, id ASC").all();
+    const prevById = new Map(prevRows.map(r => [Number(r.id), r]));
+    preparedPackages = [];
+    for (let idx = 0; idx < input.packages.length; idx++) {
+      const p = input.packages[idx];
+      const labelEs = String(p.label_es || "").trim();
+      const priceLabel = String(p.price_label || "").trim();
+      const leaves = Math.max(1, Math.min(1000000, Number(p.leaves || 0) | 0));
+      const bonus = Math.max(0, Math.min(1000000, Number(p.bonus_leaves || 0) | 0));
+      if (!labelEs || !priceLabel) throw Object.assign(Error("INVALID_CONTENT"), { status: 400 });
+      const prevRow = (p.id != null ? prevById.get(Number(p.id)) : null) || null;
+      const prevMap = prevRow ? {
+        es: prevRow.label_es_src || prevRow.label_es,
+        en: prevRow.label_en,
+        pt: prevRow.label_pt,
+        ru: prevRow.label_ru
+      } : null;
+      const labels = await fillLocalizedMap({
+        es: labelEs,
+        en: p.label_en ?? "",
+        pt: p.label_pt ?? "",
+        ru: p.label_ru ?? ""
+      }, prevMap, translateOptions);
+      preparedPackages.push({
+        label_es: labels.es.slice(0, 80),
+        label_en: labels.en.slice(0, 80),
+        label_pt: labels.pt.slice(0, 80),
+        label_ru: labels.ru.slice(0, 80),
+        label_es_src: labels.es.slice(0, 80),
+        price_label: priceLabel.slice(0, 60),
+        leaves,
+        bonus_leaves: bonus,
+        enabled: p.enabled === false || p.enabled === 0 ? 0 : 1,
+        sort_order: idx + 1
+      });
+    }
+  }
+
   db.exec("BEGIN IMMEDIATE");
   try {
     db.prepare("INSERT INTO content(key,value) VALUES('recharge_settings',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
       .run(JSON.stringify(nextSettings));
-    if (Array.isArray(input.packages)) {
-      if (input.packages.length > 20) throw Object.assign(Error("INVALID_CONTENT"), { status: 400 });
+    if (preparedPackages) {
       db.prepare("DELETE FROM recharge_packages").run();
-      const ins = db.prepare(`INSERT INTO recharge_packages(label_es,label_en,price_label,leaves,bonus_leaves,enabled,sort_order)
-        VALUES(?,?,?,?,?,?,?)`);
-      input.packages.forEach((p, idx) => {
-        const labelEs = String(p.label_es || "").trim();
-        const labelEn = String(p.label_en || labelEs).trim();
-        const priceLabel = String(p.price_label || "").trim();
-        const leaves = Math.max(1, Math.min(1000000, Number(p.leaves || 0) | 0));
-        const bonus = Math.max(0, Math.min(1000000, Number(p.bonus_leaves || 0) | 0));
-        if (!labelEs || !priceLabel) throw Object.assign(Error("INVALID_CONTENT"), { status: 400 });
-        ins.run(labelEs.slice(0, 80), labelEn.slice(0, 80), priceLabel.slice(0, 60), leaves, bonus, p.enabled === false || p.enabled === 0 ? 0 : 1, idx + 1);
-      });
+      const ins = db.prepare(`INSERT INTO recharge_packages(label_es,label_en,label_pt,label_ru,label_es_src,price_label,leaves,bonus_leaves,enabled,sort_order)
+        VALUES(?,?,?,?,?,?,?,?,?,?)`);
+      for (const p of preparedPackages) {
+        ins.run(p.label_es, p.label_en, p.label_pt, p.label_ru, p.label_es_src, p.price_label, p.leaves, p.bonus_leaves, p.enabled, p.sort_order);
+      }
     }
     db.exec("COMMIT");
   } catch (err) {

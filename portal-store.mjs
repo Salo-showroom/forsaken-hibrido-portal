@@ -72,19 +72,23 @@ const DEFAULT_VOTE_SITES = [
 ];
 
 const DEFAULT_RECHARGE_PACKAGES = [
-  { label_es: "Paquete Explorador", label_en: "Explorer Pack", price_label: "$5 USD", leaves: 500, bonus_leaves: 50, sort_order: 1 },
-  { label_es: "Paquete Guardián", label_en: "Guardian Pack", price_label: "$10 USD", leaves: 1000, bonus_leaves: 150, sort_order: 2 },
-  { label_es: "Paquete Leyenda de Eyrda", label_en: "Eyrda Legend Pack", price_label: "$25 USD", leaves: 2500, bonus_leaves: 500, sort_order: 3 }
+  { label_es: "Paquete Explorador", label_en: "Explorer Pack", label_pt: "Pacote Explorador", label_ru: "Набор Исследователя", price_label: "$5 USD", leaves: 500, bonus_leaves: 50, sort_order: 1 },
+  { label_es: "Paquete Guardián", label_en: "Guardian Pack", label_pt: "Pacote Guardião", label_ru: "Набор Стража", price_label: "$10 USD", leaves: 1000, bonus_leaves: 150, sort_order: 2 },
+  { label_es: "Paquete Leyenda de Eyrda", label_en: "Eyrda Legend Pack", label_pt: "Pacote Lenda de Eyrda", label_ru: "Набор Легенды Эйрды", price_label: "$25 USD", leaves: 2500, bonus_leaves: 500, sort_order: 3 }
 ];
 
 export const DEFAULT_RECHARGE_SETTINGS = {
   instructions: {
     es: "Escanea el código QR oficial, realiza tu transferencia y sube la captura del comprobante junto con el número de operación. El administrador verificará y acreditará tus Hojas de Alma manualmente en un plazo máximo de 1 hora.",
-    en: "Scan the official QR code, complete your transfer and upload your receipt screenshot with the reference number. The administrator will manually verify and credit your Soul Leaves within a maximum of 1 hour."
+    en: "Scan the official QR code, complete your transfer and upload your receipt screenshot with the reference number. The administrator will manually verify and credit your Soul Leaves within a maximum of 1 hour.",
+    pt: "Escaneie o código QR oficial, faça sua transferência e envie a captura do comprovante com o número da operação. O administrador verificará e creditará suas Folhas de Alma manualmente em até 1 hora.",
+    ru: "Отсканируйте официальный QR-код, выполните перевод и загрузите скриншот квитанции с номером операции. Администратор проверит платёж и начислит Листья Души вручную в течение 1 часа."
   },
   customRateHint: {
     es: "Referencia orientativa: 100 Hojas de Alma por cada $1 USD (el administrador validará el monto final del comprobante).",
-    en: "Reference rate: 100 Soul Leaves per $1 USD (the administrator will validate the final amount from the receipt)."
+    en: "Reference rate: 100 Soul Leaves per $1 USD (the administrator will validate the final amount from the receipt).",
+    pt: "Taxa de referência: 100 Folhas de Alma por cada $1 USD (o administrador validará o valor final do comprovante).",
+    ru: "Ориентировочный курс: 100 Листьев Души за $1 USD (администратор проверит итоговую сумму по квитанции)."
   },
   slaHours: 1,
   notifyEmail: ""
@@ -135,6 +139,9 @@ export function initExtendedSchema(db) {
       id INTEGER PRIMARY KEY,
       label_es TEXT NOT NULL,
       label_en TEXT NOT NULL,
+      label_pt TEXT NOT NULL DEFAULT '',
+      label_ru TEXT NOT NULL DEFAULT '',
+      label_es_src TEXT NOT NULL DEFAULT '',
       price_label TEXT NOT NULL,
       leaves INTEGER NOT NULL,
       bonus_leaves INTEGER NOT NULL DEFAULT 0,
@@ -191,13 +198,22 @@ export function initExtendedSchema(db) {
     }
   }
 
+  // Migrate pre-existing recharge_packages tables to include pt/ru/es_src columns
+  const pkgCols = new Set(db.prepare("PRAGMA table_info(recharge_packages)").all().map(c => c.name));
+  if (!pkgCols.has("label_pt")) db.exec("ALTER TABLE recharge_packages ADD COLUMN label_pt TEXT NOT NULL DEFAULT ''");
+  if (!pkgCols.has("label_ru")) db.exec("ALTER TABLE recharge_packages ADD COLUMN label_ru TEXT NOT NULL DEFAULT ''");
+  if (!pkgCols.has("label_es_src")) {
+    db.exec("ALTER TABLE recharge_packages ADD COLUMN label_es_src TEXT NOT NULL DEFAULT ''");
+    db.exec("UPDATE recharge_packages SET label_es_src = label_es WHERE label_es_src = ''");
+  }
+
   // Seed default recharge packages if empty
   const pkgCount = db.prepare("SELECT count(*) AS n FROM recharge_packages").get().n;
   if (pkgCount === 0) {
-    const insPkg = db.prepare(`INSERT INTO recharge_packages(label_es,label_en,price_label,leaves,bonus_leaves,enabled,sort_order)
-      VALUES(?,?,?,?,?,1,?)`);
+    const insPkg = db.prepare(`INSERT INTO recharge_packages(label_es,label_en,label_pt,label_ru,label_es_src,price_label,leaves,bonus_leaves,enabled,sort_order)
+      VALUES(?,?,?,?,?,?,?,?,1,?)`);
     for (const p of DEFAULT_RECHARGE_PACKAGES) {
-      insPkg.run(p.label_es, p.label_en, p.price_label, p.leaves, p.bonus_leaves, p.sort_order);
+      insPkg.run(p.label_es, p.label_en, p.label_pt, p.label_ru, p.label_es, p.price_label, p.leaves, p.bonus_leaves, p.sort_order);
     }
   }
 
