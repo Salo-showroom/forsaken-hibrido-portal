@@ -650,6 +650,7 @@ export async function createPortal(options = {}) {
           return json(res, 200, { ok: true, filename: saved.filename, mime: saved.mime });
         }
         if (path === "/api/admin/translate" && method === "POST") {
+          limit(req, "admin-translate", 60);
           const input = await body(req);
           const src = String(input.text ?? "").trim();
           if (!src || src.length > 10000) fail("INVALID_CONTENT");
@@ -842,6 +843,7 @@ export async function createPortal(options = {}) {
         return json(res, 200, { presets });
       }
       if (path === "/api/guilds" && method === "GET") {
+        limit(req, "guilds-list", 60);
         const data = await guildEmblems.listGuilds();
         return json(res, 200, data);
       }
@@ -912,7 +914,9 @@ export async function createPortal(options = {}) {
       if (path.startsWith("/api/")) fail("NOT_FOUND", 404);
       if (!["GET","HEAD"].includes(method)) fail("METHOD_NOT_ALLOWED", 405);
       const dist = join(ROOT, "dist");
-      const decoded = decodeURIComponent(path);
+      let decoded;
+      try { decoded = decodeURIComponent(path); } catch { fail("NOT_FOUND", 404); }
+      if (decoded.includes("\0") || decoded.includes("\\") || decoded.split("/").some(seg => seg.startsWith("."))) fail("NOT_FOUND", 404);
       const requested = resolve(dist, "." + decoded);
       if (requested !== dist && !requested.startsWith(dist + "/") && !requested.startsWith(dist + "\\")) fail("NOT_FOUND",404);
       let file = requested;
