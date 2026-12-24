@@ -1,5 +1,5 @@
 import React,{useState,useEffect} from "react";
-import {Plus,Trash2,Save,LogOut,Mail,ArrowUpRight,LockKeyhole,RefreshCw,Copy,Upload,Check,X,Clock,Eye,Languages} from "lucide-react";
+import {Plus,Trash2,Save,LogOut,Mail,ArrowUpRight,ArrowUp,ArrowDown,Download,LockKeyhole,RefreshCw,Copy,Upload,Check,X,Clock,Eye,Languages} from "lucide-react";
 import {api,PageHeading,Field,Modal} from "./shared";
 import {SUPPORTED_LANGS,pickLang} from "./copy";
 
@@ -60,6 +60,16 @@ export default function Admin({site,user,lang,t,setAuth,reload,notify,errorText}
  if(!draft)return null;
 
  const update=(key,value)=>setDraft(prev=>prev?{...prev,[key]:typeof value==="function"?value(prev[key]):value}:prev);
+ const normalizeDownloadLabel=lbl=>typeof lbl==="string"?{es:lbl,en:"",pt:"",ru:""}:{es:lbl?.es||"",en:lbl?.en||"",pt:lbl?.pt||"",ru:lbl?.ru||""};
+ const updateDownload=(i,key,value)=>setDraft(prev=>prev?{...prev,downloads:(prev.downloads||[]).map((d,j)=>i===j?{...d,[key]:typeof value==="function"?value(d[key]):value}:d)}:prev);
+ const moveDownload=(i,delta)=>setDraft(prev=>{
+  if(!prev)return prev;
+  const list=[...(prev.downloads||[])];
+  const j=i+delta;
+  if(j<0||j>=list.length)return prev;
+  [list[i],list[j]]=[list[j],list[i]];
+  return {...prev,downloads:list};
+ });
  const updateNews=(i,key,value)=>setDraft(prev=>prev?{...prev,news:prev.news.map((n,j)=>i===j?{...n,[key]:typeof value==="function"?value(n[key]):value}:n)}:prev);
  const updateVideo=(i,key,value)=>setDraft(prev=>prev?{...prev,videos:prev.videos.map((v,j)=>i===j?{...v,[key]:typeof value==="function"?value(v[key]):value}:v)}:prev);
 
@@ -126,6 +136,7 @@ export default function Admin({site,user,lang,t,setAuth,reload,notify,errorText}
 
  const tabs=[
   ["content",t.content],
+  ["downloads",t.download],
   ["videos",t.adminVideos],
   ["votes",t.adminVotes],
   ["recharges",t.adminRecharges],
@@ -159,13 +170,12 @@ export default function Admin({site,user,lang,t,setAuth,reload,notify,errorText}
      <Field label="Discord" type="url" placeholder="https://discord.gg/…" value={draft.discord} onChange={e=>update("discord",e.target.value)}/>
     </section>
 
-    <section className="info-card"><h3>{t.download}</h3>
-     {draft.downloads.map((item,i)=><div className="download-edit" key={i}>
-      <Field label={t.downloadLabel} value={item.label} required onChange={e=>update("downloads",draft.downloads.map((x,j)=>j===i?{...x,label:e.target.value}:x))}/>
-      <Field label={t.downloadUrl} type="url" value={item.url} required onChange={e=>update("downloads",draft.downloads.map((x,j)=>j===i?{...x,url:e.target.value}:x))}/>
-      <button type="button" className="icon-button" aria-label="Eliminar" onClick={()=>update("downloads",draft.downloads.filter((_,j)=>i!==j))}><Trash2 size={17}/></button>
-     </div>)}
-     <button type="button" className="outline-button" disabled={draft.downloads.length>=5} onClick={()=>update("downloads",[...draft.downloads,{label:"Cliente completo",url:""}])}><Plus size={16}/>{t.addDownload}</button>
+    <section className="info-card">
+     <div className="split-heading">
+      <h3>{t.download} ({(draft.downloads||[]).length}/20)</h3>
+      <button type="button" className="outline-button" onClick={()=>setTab("downloads")}><Download size={15}/>Gestionar enlaces</button>
+     </div>
+     <p className="small-note">Administra, reordena y añade enlaces de descarga (Google Drive, Mega, MediaFire, etc.) en la pestaña <b>{t.download}</b>.</p>
     </section>
 
     <section className="info-card"><h3>{t.news}</h3>
@@ -201,6 +211,34 @@ export default function Admin({site,user,lang,t,setAuth,reload,notify,errorText}
     <button className="outline-button" disabled={busy}>{t.submit}</button>
    </form>
   </>}
+
+  {tab==="downloads"&&<form onSubmit={saveContent} className="admin-form">
+   <section className="info-card">
+    <div className="split-heading">
+     <h3>{t.download} ({(draft.downloads||[]).length}/20)</h3>
+     <button type="button" className="outline-button" disabled={(draft.downloads||[]).length>=20} onClick={()=>update("downloads",[...(draft.downloads||[]),{id:crypto.randomUUID(),label:{es:"Nuevo enlace de descarga",en:"",pt:"",ru:""},url:""}])}><Plus size={16}/>{t.addDownload}</button>
+    </div>
+    <p className="small-note">El primer enlace (#1) aparece como botón principal dorado en la página de descargas. Al guardar, cualquier etiqueta en español sin traducción se traduce automáticamente a EN/PT/RU.</p>
+    {(draft.downloads||[]).map((item,i)=>{
+     const lbl=normalizeDownloadLabel(item.label);
+     return <fieldset className="news-editor" key={item.id||i}>
+      <div className="news-edit-head">
+       <span className="eyebrow">#{i+1}{i===0?" · PRINCIPAL":""}</span>
+       <Field label={t.downloadUrl} type="url" placeholder="https://drive.google.com/..." value={item.url||""} required onChange={e=>updateDownload(i,"url",e.target.value)}/>
+       <button type="button" className="icon-button" aria-label="Subir" title="Subir" disabled={i===0} onClick={()=>moveDownload(i,-1)}><ArrowUp size={16}/></button>
+       <button type="button" className="icon-button" aria-label="Bajar" title="Bajar" disabled={i===(draft.downloads||[]).length-1} onClick={()=>moveDownload(i,1)}><ArrowDown size={16}/></button>
+       <button type="button" className="outline-button" disabled={busy} onClick={()=>autoTranslateMap(lbl.es,tr=>updateDownload(i,"label",{...lbl,...tr}))}><Languages size={14}/>Auto-traducir</button>
+       <button type="button" className="icon-button" aria-label="Eliminar" title="Eliminar" onClick={()=>update("downloads",(draft.downloads||[]).filter((_,j)=>i!==j))}><Trash2 size={17}/></button>
+      </div>
+      <div className="bilingual-fields">{SUPPORTED_LANGS.map(l=><div key={l}><span className="eyebrow">{LANG_LABEL[l]}</span>
+       <Field label={t.downloadLabel} value={lbl[l]||""} maxLength={120} required={l==="es"} placeholder={l==="es"?"Ej: Cliente Completo (Google Drive)":"Auto"} onChange={e=>updateDownload(i,"label",{...lbl,[l]:e.target.value})}/>
+      </div>)}</div>
+     </fieldset>;
+    })}
+    {!(draft.downloads||[]).length&&<p className="small-note">{t.downloadPending}</p>}
+   </section>
+   <button className="gold-button publish-button" disabled={busy}><Save size={16}/>{busy?t.loading:t.publish}</button>
+  </form>}
 
   {tab==="videos"&&<form onSubmit={saveContent} className="admin-form">
    <section className="info-card"><h3>{t.adminVideos}</h3>

@@ -13,7 +13,18 @@
       "pt": "A magia de Eyrda encontra o legado de Lineage II. Escolha sua raça, reúna seus aliados e escreva sua própria história.",
       "ru": "Магия Эйрды и наследие Lineage II объединяются. Выбери расу, собери союзников и напиши свою историю."
     },
-    "downloads": [],
+    "downloads": [
+      {
+        "id": "client-gdrive",
+        "label": {
+          "es": "Cliente Completo (Google Drive — 4 partes)",
+          "en": "Full Client (Google Drive — 4 parts)",
+          "pt": "Cliente Completo (Google Drive — 4 partes)",
+          "ru": "Полный клиент (Google Drive — 4 части)"
+        },
+        "url": "https://drive.google.com/drive/folders/1grTrw6YBLv-UoPB6w37kdmCwRbs6WdOF?usp=sharing"
+      }
+    ],
     "discord": "",
     "videos": [],
     "news": [

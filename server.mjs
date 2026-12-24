@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, mkdir, writeFile, stat } from "node:fs/promises";
 import { resolve, dirname, extname, join, sep } from "node:path";
@@ -40,7 +40,18 @@ const initialContent = {
     pt: "A magia de Eyrda encontra o legado de Lineage II. Escolha sua raça, reúna seus aliados e escreva sua própria história.",
     ru: "Магия Эйрды встречается с наследием Lineage II. Выберите расу, соберите союзников и напишите свою историю."
   },
-  downloads: [],
+  downloads: [
+    {
+      id: "client-gdrive",
+      label: {
+        es: "Cliente Completo (Google Drive — 4 partes)",
+        en: "Full Client (Google Drive — 4 parts)",
+        pt: "Cliente Completo (Google Drive — 4 partes)",
+        ru: "Полный клиент (Google Drive — 4 части)"
+      },
+      url: "https://drive.google.com/drive/folders/1grTrw6YBLv-UoPB6w37kdmCwRbs6WdOF?usp=sharing"
+    }
+  ],
   discord: "",
   videos: [],
   news: [
@@ -756,7 +767,7 @@ export async function createPortal(options = {}) {
           };
           const videos = Array.isArray(input?.videos) ? input.videos : [];
           if (!input || typeof input.title !== "string" || input.title.length < 2 || input.title.length > 80 ||
-              !Array.isArray(input.downloads) || input.downloads.length > 5 || !Array.isArray(input.news) || input.news.length > 20 || videos.length > 20) fail("INVALID_CONTENT");
+              !Array.isArray(input.downloads) || input.downloads.length > 20 || !Array.isArray(input.news) || input.news.length > 20 || videos.length > 20) fail("INVALID_CONTENT");
           if (typeof input.headline?.es !== "string" || input.headline.es.length > 150 ||
               typeof input.description?.es !== "string" || input.description.es.length > 1000) fail("INVALID_CONTENT");
           for (const language of TARGET_LANGS) {
@@ -764,8 +775,19 @@ export async function createPortal(options = {}) {
             if (input.description?.[language] !== undefined && (typeof input.description[language] !== "string" || input.description[language].length > 1000)) fail("INVALID_CONTENT");
           }
           for (const item of input.downloads) {
-            if (typeof item.label !== "string" || item.label.length > 100 || typeof item.url !== "string") fail("INVALID_CONTENT");
-            const target = new URL(item.url);
+            if (!item || typeof item.url !== "string") fail("INVALID_CONTENT");
+            if (typeof item.label === "string") {
+              if (!item.label.trim() || item.label.length > 120) fail("INVALID_CONTENT");
+            } else if (item.label && typeof item.label === "object") {
+              if (typeof item.label.es !== "string" || !item.label.es.trim() || item.label.es.length > 120) fail("INVALID_CONTENT");
+              for (const language of TARGET_LANGS) {
+                if (item.label[language] !== undefined && (typeof item.label[language] !== "string" || item.label[language].length > 120)) fail("INVALID_CONTENT");
+              }
+            } else {
+              fail("INVALID_CONTENT");
+            }
+            let target;
+            try { target = new URL(item.url.trim()); } catch { fail("INVALID_CONTENT"); }
             if (!["https:","http:"].includes(target.protocol) || target.username || target.password) fail("INVALID_CONTENT");
           }
           if (input.discord && !/^https:\/\/(discord\.gg|discord\.com)\//.test(input.discord)) fail("INVALID_CONTENT");
@@ -793,10 +815,22 @@ export async function createPortal(options = {}) {
             }
           }
           const prevSite = JSON.parse(db.prepare("SELECT value FROM content WHERE key='site'").get().value);
+          const prevDownloadsByKey = new Map((prevSite.downloads || []).map(d => [d.id || d.url, d]));
           const prevNewsById = new Map((prevSite.news || []).map(n => [n.id, n]));
           const prevVideosById = new Map((prevSite.videos || []).map(v => [v.id, v]));
           const nextHeadline = await fillLocalizedMap(input.headline, prevSite.headline, translateOpts);
           const nextDescription = await fillLocalizedMap(input.description, prevSite.description, translateOpts);
+          const nextDownloads = [];
+          for (const item of input.downloads) {
+            const prevItem = prevDownloadsByKey.get(item.id || item.url) || null;
+            const prevLabelMap = prevItem ? (typeof prevItem.label === "string" ? { es: prevItem.label } : prevItem.label) : null;
+            const rawLabelMap = typeof item.label === "string" ? { es: item.label.trim() } : item.label;
+            nextDownloads.push({
+              id: typeof item.id === "string" && item.id.trim() ? item.id.trim().slice(0, 64) : randomUUID(),
+              label: await fillLocalizedMap(rawLabelMap, prevLabelMap, translateOpts),
+              url: item.url.trim()
+            });
+          }
           const nextNews = [];
           for (const item of input.news) {
             const prevItem = item.id ? prevNewsById.get(item.id) : null;
@@ -816,7 +850,7 @@ export async function createPortal(options = {}) {
               category: await fillLocalizedMap(v.category, prevV?.category || null, translateOpts)
             });
           }
-          const savedContent = { ...input, headline: nextHeadline, description: nextDescription, news: nextNews, videos: nextVideos };
+          const savedContent = { ...input, headline: nextHeadline, description: nextDescription, downloads: nextDownloads, news: nextNews, videos: nextVideos };
           db.prepare("UPDATE content SET value=? WHERE key='site'").run(JSON.stringify(savedContent));
           if (dataDir === resolve(join(ROOT, "data"))) {
             const snapPath = join(ROOT, "public", "public-snapshot.json");
